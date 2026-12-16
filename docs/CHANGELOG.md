@@ -4,6 +4,8 @@ Sintesi delle principali modifiche. I dettagli tecnici originali restano nella [
 
 ## 1.1.3
 
+Manutenzione del repository dopo la pubblicazione: controlli di coerenza di versione e documentazione, immagini incluse nelle nuove build e compilazione ripetibile senza sovrascrivere una release esistente. Nessuna modifica al motore di firma della 1.1.3 pubblicata.
+
 Full Edition predefinita: OpenSC e Yubico x86/x64, controlli dei sei MSI, compressione senza perdita e test di completezza. [Release](https://github.com/Graycius/UniversalPDFSign/releases/tag/universal-pdf-sign-v1.1.3).
 
 ## 1.1.2

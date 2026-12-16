@@ -5,7 +5,10 @@ on:
     paths: ['*.py', 'requirements.txt', 'tests/**', 'build/**', 'AUTHORS.md', '.github/workflows/universal-pdf-sign.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: universal-pdf-sign-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   dependency-audit:
     runs-on: ubuntu-latest
@@ -38,6 +41,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify repository version and documentation
+        run: python build/check_repository.py
       - name: Software token and test dependencies
         run: |
           sudo apt-get update -qq
@@ -88,11 +93,11 @@ jobs:
   build:
     needs: [integration, dependency-audit]
     runs-on: windows-2022
+    permissions:
+      contents: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -157,13 +162,22 @@ jobs:
             package/drivers/distribution.json
           if-no-files-found: error
       - name: Publish prerelease on successful build
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = 'universal-pdf-sign-v1.1.3'
-          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) { throw 'Existing release is immutable; recover its verified installer instead of rebuilding' }
+          # Listing must succeed; an authentication or network failure is not proof of absence.
+          $tags = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing release inventory' }
+          if ($tags -contains $tag) {
+            Write-Host "Release $tag already exists; validated rebuild retained as CI artifact only."
+            exit 0
+          }
+          $tagRefs = @(gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing tag inventory' }
+          if ($tagRefs -contains "refs/tags/$tag") { throw 'Existing tag without a release requires explicit recovery' }
           $exe = 'dist/UniversalPDFSign-1.1.3-Setup.exe'
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           "$sha  UniversalPDFSign-1.1.3-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-1.1.3-Setup.exe.sha256'
@@ -172,7 +186,6 @@ jobs:
           git archive --format=zip --output=$source $env:GITHUB_SHA -- @tracked
           if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
           gh release create $tag $source $exe 'dist/package-size-report.json' 'dist/UniversalPDFSign-1.1.3-Setup.exe.sha256' 'dist/UniversalPDFSign-1.1.3-Portable.zip' 'dist/UniversalPDFSign-1.1.3-Portable.zip.sha256' 'package/drivers/manifest.json' 'package/drivers/distribution.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 1.1.3 - Windows x64' --notes 'Autore Vito Strano. Distribuzione completa: OpenSC 0.27.1 Full/Light x86/x64, Yubico PIV 2.7.3 x86/x64, installer originali verificati; nessuna installazione automatica dei middleware. Anteprima tecnica 1.1.3: zoom PDF, accesso esplicito certificati protetti, hardening DLL e verifica storica AdES, importazione guidata middleware senza firma, pannelli avanzati espliciti, correzione cache Windows, ripristino guidato servizio Smart Card, nuova Home, firma guidata, verifica semplificata, PKCS#11 x86/x64, Windows CAPI/CNG, Trusted List UE, diagnostica e recupero registro. Driver proprietari non inclusi. Installer non firmato; hardware reale e qualifica eIDAS non attestati.'
-          if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,assets,isPrerelease
 

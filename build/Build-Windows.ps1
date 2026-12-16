@@ -21,9 +21,16 @@ Copy-Item dist32\UniversalMiddleware32 package\UniversalMiddleware32 -Recurse -F
 $r = '{"command":"ping"}' | & '.\package\UniversalMiddleware\UniversalMiddleware.exe' | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $r.ok -or $r.result.bits -ne 64) { throw 'x64 executable smoke test failed' }
 Write-Host 'PASS: compiled x64 worker'
+# Preserve every relative documentation link used by the illustrated guide.
 Copy-Item README.md package\README.md -Force
-& "$PSScriptRoot\Bundle-Drivers.ps1" -FullDrivers:$FullDrivers
+New-Item -ItemType Directory -Force package\docs,package\docs\archive,package\build | Out-Null
+Copy-Item docs\images package\docs\images -Recurse -Force
+Copy-Item docs\AUDIT.md,docs\CHANGELOG.md package\docs\ -Force
+Copy-Item docs\archive\README.md,docs\archive\migration-verified.json package\docs\archive\ -Force
+Copy-Item build\DRIVER-LICENSES.txt package\build\DRIVER-LICENSES.txt -Force
 Copy-Item AUTHORS.md package\AUTHORS.md -Force
+Run-Python build/check_repository.py --guide-root package
+& "$PSScriptRoot\Bundle-Drivers.ps1" -FullDrivers:$FullDrivers
 Run-Python -m pip freeze | Out-File -Encoding utf8 package\DEPENDENCIES.txt
 $ISCC = Get-Command ISCC.exe -ErrorAction SilentlyContinue
 if (-not $ISCC) {

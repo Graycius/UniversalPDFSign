@@ -254,6 +254,8 @@ La firma usa PKCS#11 x86/x64 o CAPI/CNG; la chiave privata rimane nel dispositiv
 
 La 1.1.3 usa compressione lossless LZMA2/ultra per il Setup e ZIP Deflate 9 per il Portable, senza UPX né riscrittura dei binari dei produttori. I pacchetti della release vengono verificati con manifest e checksum. Il [rapporto dimensioni](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/package-size-report.json) e il [manifest dei middleware](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/manifest.json) sono pubblici.
 
+**Nota sui pacchetti:** la guida illustrata aggiornata è sempre disponibile su GitHub. I binari originali della 1.1.3, pubblicati prima della revisione della guida, restano invariati; le compilazioni successive includono anche le immagini e i documenti locali collegati dal README.
+
 **Collaudo automatico:** [GitHub Actions 1.1.3](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640) completato con successo, inclusi test di integrazione SoftHSM, worker x86/x64, CAPI/CNG e verifica ZIP. I controlli online delle liste e UI Automation sono diagnostici e non bloccanti. Non equivalgono a collaudo con carte fisiche, certificazione eIDAS o test umano di accessibilità.
 
 [Schermate originali della build (artifact ZIP)](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640/artifacts/16991700352) · [Audit 1.1.3](docs/AUDIT.md#113) · [Autore](AUTHORS.md)
