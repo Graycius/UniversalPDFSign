@@ -94,6 +94,36 @@ class ScrollUI(unittest.TestCase):
             self.assertTrue(all(str(b.cget('state'))=='normal' for b in app.repair_buttons))
             app.card_update(pcsc_error(0x8010002e))
             self.assertTrue(all(str(b.cget('state'))=='disabled' for b in app.repair_buttons))
+    def test_all_disclosures_actual_button(self):
+        with patch.object(App,'scan'),patch.object(App,'watch_cards'):
+            app=App(self.root); self.root.geometry('640x420')
+            for key,page,expected in (
+                ('sign','sign',('Profilo PAdES','Ripristina firma standard')),
+                ('verify','verify',('Aggiorna liste UE','Importa ancore PEM/DER')),
+                ('devices','devices',('Registra DLL','Esporta diagnostica'))):
+                app.navigate(page)
+                if key=='sign': app.show_step(2)
+                self.layout()
+                panel=app.disclosures[key]; btn=panel['button']; body=panel['body']
+                self.assertFalse(body.winfo_ismapped())
+                self.assertIn('Mostra',btn.cget('text'))
+                btn.invoke(); self.layout()
+                self.assertTrue(body.winfo_ismapped()); self.assertTrue(panel['expanded'].get())
+                self.assertIn('Nascondi',btn.cget('text'))
+                names=[w.cget('text') for w in walk(body) if isinstance(w,(ttk.Label,ttk.Button))]
+                for name in expected: self.assertIn(name,names)
+                btn.invoke(); self.layout()
+                self.assertFalse(body.winfo_ismapped()); self.assertFalse(panel['expanded'].get())
+                self.assertIn('Mostra',btn.cget('text'))
+            app.navigate('sign'); app.show_step(2); app.toggle_sign_advanced(True); self.layout()
+            app.profile.set('B-T'); app.tsa.set('https://example.test'); app.protected.set(True)
+            app.reset_sign_options()
+            self.assertEqual(app.profile.get(),'B-B'); self.assertEqual(app.tsa.get(),'')
+            self.assertFalse(app.protected.get())
+            app.open_sign_trust(); self.layout()
+            self.assertTrue(app.disclosures['verify']['body'].winfo_ismapped())
+            self.assertEqual(app.tabs.select(),str(app.pages['verify'][0]))
+            app.close()
     def test_preview_small_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'three.pdf'

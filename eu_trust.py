@@ -35,8 +35,12 @@ class SafeCache:
         if key in self.current: return self.current[key]
         p=self.path(key)
         try:
-            age=datetime.now(timezone.utc).timestamp()-p.stat().st_mtime
-            if self.refresh or not 0<=age<3600 or p.stat().st_size>32*1024*1024: raise KeyError(key)
+            import time
+            st=p.stat()
+            age=(time.time_ns()-st.st_mtime_ns)/1_000_000_000
+            # Windows filesystem timestamps and wall clock can differ slightly.
+            # This tolerance does not alter authenticated XML expiry checks.
+            if self.refresh or not -2<=age<3600 or st.st_size>32*1024*1024: raise KeyError(key)
             return p.read_text(encoding='utf-8')
         except (OSError,UnicodeError): raise KeyError(key) from None
     def invalidate(self,key):

@@ -17,3 +17,6 @@ class SmartCardStatus(unittest.TestCase):
     def test_running_does_not_elevate(self):
         with patch.object(c.os,'name','nt'),patch.object(c,'service_status',return_value={'state':'running','disabled':False}),patch.object(c,'readers',return_value={'state':'ready','readers':[]}):
             self.assertEqual(c.repair_service()['state'],'ready')
+    def test_running_but_unavailable_is_not_success(self):
+        with patch.object(c.os,'name','nt'),patch.object(c,'service_status',return_value={'state':'running','disabled':False}),patch.object(c,'readers',return_value={'state':'service','readers':[]}):
+            with self.assertRaisesRegex(RuntimeError,'PC/SC non risponde'): c.repair_service()

@@ -53,7 +53,10 @@ def repair_service(allow_enable=False):
     info=service_status()
     if info['state']=='missing': raise RuntimeError('Servizio Smart Card assente. Contatta l’amministratore Windows.')
     if info['disabled'] and not allow_enable: raise RuntimeError('Il servizio è disabilitato. È necessario autorizzarne il ripristino.')
-    if info['state']=='running' and not info['disabled']: return readers()
+    if info['state']=='running' and not info['disabled']:
+        inv=readers()
+        if inv.get('state')=='service': raise RuntimeError('Il servizio risulta avviato ma PC/SC non risponde. Ricollega il lettore o contatta l’amministratore.')
+        return inv
     root=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'
     shell=ctypes.WinDLL(str(root/'shell32.dll'),use_last_error=True)
     run=shell.ShellExecuteW; run.argtypes=[W.HWND,W.LPCWSTR,W.LPCWSTR,W.LPCWSTR,W.LPCWSTR,ctypes.c_int]; run.restype=ctypes.c_void_p

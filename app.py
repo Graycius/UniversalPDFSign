@@ -21,6 +21,9 @@ class App:
         self.version=mw.VERSION
         self.profile=tk.StringVar(value='B-B'); self.tsa=tk.StringVar(); self.online=tk.BooleanVar(); self.protected=tk.BooleanVar(); self.visible=tk.BooleanVar(value=True)
         self.step=0
+        self.sign_trust_summary=tk.StringVar(value='Nessuna ancora manuale; rete non autorizzata.')
+        self.driver_summary=tk.StringVar(value='Registro middleware non ancora letto.')
+        self.online.trace_add('write',lambda *_:self.update_trust_summary())
         import ui_shell
         ui_shell.build(self,root)
         self.poll_timer=root.after(100,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); self.refresh()
@@ -45,6 +48,14 @@ class App:
     def sync_verify_mode(self):
         self.eu_mode.set(self.verify_mode.get()=='eu')
         if self.verify_mode.get()=='manual': self.toggle_verify_advanced(True)
+    def open_sign_trust(self):
+        if self.busy or self.batch_active: return
+        self.navigate('verify'); self.toggle_verify_advanced(True)
+    def update_trust_summary(self):
+        self.sign_trust_summary.set(f'Ancore manuali: {len(self.roots)} | Rete: '+('autorizzata' if self.online.get() else 'non autorizzata'))
+    def reset_sign_options(self):
+        if self.busy or self.batch_active: return
+        self.profile.set('B-B'); self.tsa.set(''); self.protected.set(False); self.visible.set(True)
     def update_ui(self):
         self.file_count.set(str(len(self.files)))
         self.cert_count.set(str(len(self.rows)))
@@ -86,8 +97,16 @@ class App:
     def write(self,w,t):
         w.configure(state='normal'); w.delete('1.0','end'); w.insert('1.0',t); w.configure(state='disabled')
     def refresh(self,extra=''):
-        try: s='\n\n'.join(x['name']+'\n'+x['path']+'\nSHA256: '+x['sha256'] for x in mw.approved())
-        except Exception as e: s=str(e)
+        try:
+            registered=mw.approved()
+            self.driver_summary.set(f'{len(registered)} middleware PKCS#11 autorizzati. I certificati Windows non richiedono registrazione DLL.')
+            lines=[]
+            for x in registered:
+                lines.append(x['name']+'\n'+x['path']+'\nSHA256: '+x['sha256']+'\nCartelle dipendenze: '+(', '.join(d['path'] for d in x.get('dependency_dirs',[])) or 'nessuna'))
+            s='\n\n'.join(lines) or 'Nessun middleware PKCS#11 autorizzato. Usa Cerca middleware se necessario.'
+        except Exception as e:
+            self.driver_summary.set('Registro non leggibile. Usa Ripristina registro.')
+            s=str(e)
         self.write(self.log,s+'\n\n'+self.last_inventory+'\n\n'+extra)
     def close(self):
         if self.busy or self.batch_active: messagebox.showwarning('Operazione in corso','Attendere il termine dell’operazione.'); return
@@ -241,6 +260,10 @@ class App:
             prompt=('Il servizio Smart Card risulta disabilitato. Vuoi ripristinare l’avvio manuale (su richiesta) e avviarlo? Non verranno modificati altri servizi. Se il PC è gestito, rispetta le indicazioni dell’amministratore.' if disabled else 'Vuoi avviare il servizio Smart Card di Windows? Windows potrebbe chiedere autorizzazione amministrativa.')
             if not messagebox.askyesno('Ripristina servizio Smart Card',prompt,parent=self.root): return
             def done(inv):
+                # Discard any old PC/SC polling result obtained before the repair.
+                while True:
+                    try: self.card_q.get_nowait()
+                    except queue.Empty: break
                 self.card_update(inv)
                 if not self.busy: self.scan()
                 messagebox.showinfo('Smart Card','Servizio disponibile. '+self.card_status.get(),parent=self.root)
@@ -365,7 +388,7 @@ class App:
         self.tsa_entry.configure(state='disabled' if p=='B-B' else 'normal')
         self.profile_hint.set({'B-B':'Firma PDF standard, senza marca temporale.','B-T':'Firma con marca temporale. Richiede un servizio TSA.','B-LT':'Firma con informazioni di validazione. Richiede rete e ancore.','B-LTA':'Conservazione a lungo termine sperimentale; richiede TSA, rete e ancore.'}.get(p,''))
     def clear_roots(self):
-        self.roots=[]; self.rootlabel.configure(text='Nessuna ancora selezionata')
+        self.roots=[]; self.rootlabel.configure(text='Nessuna ancora selezionata'); self.update_trust_summary()
     def export_text(self,text,title):
         if not text: messagebox.showinfo(title,'Nessun risultato da esportare.'); return
         p=filedialog.asksaveasfilename(title=title,defaultextension='.txt',filetypes=[('Testo UTF-8','*.txt')],parent=self.root)
@@ -386,7 +409,7 @@ class App:
     def pick_roots(self):
         p=filedialog.askopenfilenames(filetypes=[('Certificati','*.pem *.cer *.crt *.der'),('Tutti','*.*')])
         if p and messagebox.askyesno('Fiducia manuale','Autorizzare questi certificati come ancore di fiducia? Non equivale alla lista eIDAS.'):
-            self.roots=list(p); self.rootlabel.configure(text=str(len(p))+' file di fiducia selezionati')
+            self.roots=list(p); self.rootlabel.configure(text=str(len(p))+' file di fiducia selezionati'); self.update_trust_summary()
     def start_sign(self):
         if self.busy or self.batch_active: return
         if not self.files or not self.tree.selection():

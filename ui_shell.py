@@ -78,18 +78,44 @@ def button_group(app,parent,actions,primary_first=False):
     return group
 def text(parent,content,style='Muted.TLabel',**kwargs):
     return ttk.Label(parent,text=content,style=style,wraplength=680,justify='left',**kwargs)
-def fold(app,parent,label,body):
-    # The panel remains an ordinary native container for keyboard/screen-reader navigation.
-    ctl=ttk.Frame(parent); ctl.pack(fill='x',pady=(8,3))
-    expanded=tk.BooleanVar(value=False)
-    b=button(app,ctl,label+'  +',lambda:toggle())
-    b.pack(anchor='w')
+def fold(app,parent,label,body,key,description):
+    """Native disclosure control. The text always describes the action, not only a glyph."""
+    ctl=ttk.Frame(parent,style='Card.TFrame',padding=9)
+    ctl.pack(fill='x',pady=(10,3))
+    expanded=tk.BooleanVar(master=parent,value=False)
+    # Expanding read-only content is allowed during work; action buttons stay guarded.
+    b=ttk.Button(ctl,text='Mostra '+label+'  +',command=lambda:toggle())
+    b.pack(fill='x',anchor='w')
+    ttk.Label(ctl,text=description,style='Card.TLabel',wraplength=620,justify='left').pack(anchor='w',pady=(4,0))
+    def reveal():
+        if not body.winfo_exists() or not expanded.get() or not body.winfo_ismapped(): return
+        for _,scroll in app.pages.values():
+            if scroll.owns(body):
+                scroll.refresh()
+                # Show the heading and start of content; do not jump to the bottom.
+                scroll.reveal(ctl)
+                scroll.reveal(body.winfo_children()[0] if body.winfo_children() else b)
+                break
     def toggle(force=None):
         show=not expanded.get() if force is None else bool(force)
+        if not show:
+            focus=parent.focus_get()
+            while focus is not None:
+                if focus is body:
+                    b.focus_set(); break
+                focus=getattr(focus,'master',None)
         expanded.set(show)
-        if show: body.pack(fill='x',pady=(4,8),after=ctl)
+        if show:
+            body.pack(fill='x',pady=(4,8),after=ctl)
+            body.after_idle(reveal)
         else: body.pack_forget()
-        b.configure(text=label+('  −' if show else '  +'))
+        b.configure(text=('Nascondi ' if show else 'Mostra ')+label+('  −' if show else '  +'))
+        for _,scroll in app.pages.values():
+            if scroll.owns(ctl): scroll.schedule(); break
+    b.bind('<Right>',lambda e:(toggle(True),'break')[1])
+    b.bind('<Left>',lambda e:(toggle(False),'break')[1])
+    b.bind('<Return>',lambda e:(toggle(),'break')[1])
+    app.disclosures[key]={'button':b,'body':body,'expanded':expanded,'toggle':toggle}
     return toggle
 def build(app,root):
     apply_theme(root)
@@ -112,7 +138,7 @@ def build(app,root):
     app.review_summary=tk.StringVar()
     app.verify_summary=tk.StringVar(value='Nessuna verifica eseguita.')
     app.verify_mode=tk.StringVar(value='eu')
-    app.pages={}; app.repair_buttons=[]
+    app.pages={}; app.repair_buttons=[]; app.disclosures={}
     head=ttk.Frame(root,style='Hero.TFrame',padding=(18,12)); head.pack(fill='x')
     ttk.Label(head,text='Universal PDF Sign',style='HeroTitle.TLabel').pack(side='left')
     ttk.Label(head,text='PDF  /  '+app.version,style='Hero.TLabel').pack(side='right',padx=4)
@@ -204,7 +230,8 @@ def build_sign(app,p):
     ttk.Checkbutton(r,text='Mostra la firma sul PDF',variable=app.visible).pack(anchor='w',pady=3)
     text(r,'Se attivo, potrai scegliere una pagina e il punto in cui visualizzare la firma.').pack(anchor='w')
     advanced=ttk.Frame(r)
-    app.toggle_sign_advanced=fold(app,r,'Opzioni di firma avanzate',advanced)
+    app.toggle_sign_advanced=fold(app,r,'opzioni di firma avanzate',advanced,'sign','Marca temporale, conservazione a lungo termine e PIN sul lettore.')
+    text(advanced,'Per una firma normale lascia B-B. Modifica queste impostazioni solo se ti è stato richiesto un profilo specifico.','Body.TLabel').pack(anchor='w',pady=4)
     opts=ttk.Frame(advanced); opts.pack(fill='x'); opts.columnconfigure(1,weight=1)
     ttk.Label(opts,text='Profilo PAdES').grid(row=0,column=0,sticky='w',pady=4)
     ttk.Combobox(opts,textvariable=app.profile,values=('B-B','B-T','B-LT','B-LTA'),state='readonly',width=14).grid(row=0,column=1,sticky='w')
@@ -213,7 +240,8 @@ def build_sign(app,p):
     ttk.Label(opts,text='Servizio marca temporale (TSA)').grid(row=2,column=0,sticky='w',pady=4)
     app.tsa_entry=ttk.Entry(opts,textvariable=app.tsa,state='disabled'); app.tsa_entry.grid(row=2,column=1,sticky='ew')
     ttk.Checkbutton(advanced,text='Inserisci il PIN sul lettore (se supportato)',variable=app.protected).pack(anchor='w')
-    button(app,advanced,'Impostazioni fiducia LT/LTA',lambda:app.navigate('verify')).pack(anchor='w')
+    ttk.Label(advanced,textvariable=app.sign_trust_summary,wraplength=650).pack(anchor='w',pady=4)
+    button_group(app,advanced,[('Configura fiducia LT/LTA',app.open_sign_trust),('Ripristina firma standard',app.reset_sign_options)])
     app.profile.trace_add('write',lambda *_:(app.profile_changed(),app.update_ui()))
     app.visible.trace_add('write',lambda *_:app.update_ui())
     text(r,'Il programma chiederà la cartella di destinazione e una conferma per ogni documento.').pack(anchor='w',pady=6)
@@ -229,10 +257,9 @@ def build_verify(app,p):
     ttk.Radiobutton(p,text='Fiducia manuale (ancore configurate)',variable=app.verify_mode,value='manual',command=app.sync_verify_mode).pack(anchor='w')
     button_group(app,p,[('Scegli PDF da verificare…',app.start_verify),('Esporta rapporto',app.export_report)],True)
     ttk.Label(p,textvariable=app.verify_summary,style='Step.TLabel',wraplength=700).pack(anchor='w',pady=7)
-    frame,app.report=with_scroll(p,tk.Text,state='disabled',wrap='word',height=12,width=62)
-    frame.pack(fill='both',expand=True,pady=5)
     advanced=ttk.Frame(p)
-    app.toggle_verify_advanced=fold(app,p,'Impostazioni di fiducia e liste europee',advanced)
+    app.toggle_verify_advanced=fold(app,p,'impostazioni di fiducia e liste europee',advanced,'verify','Territorio, aggiornamento liste ufficiali e certificati di fiducia manuali.')
+    ttk.Label(advanced,text='Liste europee',style='Step.TLabel').pack(anchor='w',pady=4)
     from eu_trust import EU_TERRITORIES
     bar=row(advanced)
     ttk.Label(bar,text='Territorio').pack(side='left')
@@ -240,11 +267,15 @@ def build_verify(app,p):
     button(app,bar,'Aggiorna liste UE',app.sync_eu).pack(side='left')
     text(advanced,'IT = Italia; ALL = UE/SEE. La qualificazione eIDAS non è attestata automaticamente.').pack(anchor='w')
     ttk.Label(advanced,textvariable=app.eu_status,wraplength=680).pack(anchor='w',pady=5)
-    bar=row(advanced)
-    button(app,bar,'Importa ancore PEM/DER',app.pick_roots).pack(side='left')
-    button(app,bar,'Rimuovi ancore',app.clear_roots).pack(side='left',padx=4)
+    ttk.Label(advanced,text='Fiducia manuale e firma LT/LTA',style='Step.TLabel').pack(anchor='w',pady=(10,3))
+    text(advanced,'Le ancore manuali sono utilizzate solo nella verifica manuale e nella firma LT/LTA, non nel controllo offline o europeo.').pack(anchor='w')
+    button_group(app,advanced,[('Importa ancore PEM/DER',app.pick_roots),('Rimuovi ancore',app.clear_roots)])
     app.rootlabel=ttk.Label(advanced,text='Nessuna ancora selezionata'); app.rootlabel.pack(anchor='w')
     ttk.Checkbutton(advanced,text='Autorizzo rete per revoca e validazione manuale (LT/LTA)',variable=app.online).pack(anchor='w')
+    button(app,advanced,'Torna alla firma',lambda:app.navigate('sign')).pack(anchor='w',pady=4)
+    ttk.Label(p,text='Rapporto di verifica',style='Step.TLabel').pack(anchor='w',pady=(10,3))
+    frame,app.report=with_scroll(p,tk.Text,state='disabled',wrap='word',height=12,width=62)
+    frame.pack(fill='both',expand=True,pady=5)
 def build_devices(app,p):
     title(p,'Dispositivi e assistenza','Se la firma non trova la smart card, prova nell’ordine le azioni qui sotto.')
     ttk.Label(p,textvariable=app.card_status,wraplength=710,style='Body.TLabel').pack(anchor='w',pady=5)
@@ -258,12 +289,15 @@ def build_devices(app,p):
         text(p,detail).pack(anchor='w')
         button_group(app,p,actions,True)
     advanced=ttk.Frame(p)
-    app.toggle_device_advanced=fold(app,p,'Configurazione tecnica e diagnostica',advanced)
+    app.toggle_device_advanced=fold(app,p,'configurazione tecnica e diagnostica',advanced,'devices','Registrazione DLL, dipendenze, recupero registro ed esportazione diagnostica.')
+    ttk.Label(advanced,textvariable=app.driver_summary,wraplength=650,style='Step.TLabel').pack(anchor='w',pady=4)
+    text(advanced,'Le librerie già autorizzate e gli eventuali errori sono riportati qui sotto. Non modificare i driver se non necessario.').pack(anchor='w')
     for actions in [
         [('Registra DLL',app.add),('Rimuovi driver',app.remove),('Scarica OpenSC',app.install_opensc)],
         [('Aggiungi cartella dipendenze',app.add_dependency),('Rimuovi cartelle dipendenze',app.remove_dependency)],
         [('Ripristina registro',app.restore_registry),('Esporta diagnostica',app.export_diagnostics),('Versioni precedenti',app.release_page)]]:
         button_group(app,advanced,actions)
+    ttk.Label(advanced,text='Registro middleware e dettagli tecnici',style='Step.TLabel').pack(anchor='w',pady=(10,3))
     ttk.Label(advanced,textvariable=app.card_detail).pack(anchor='w')
     frame,app.log=with_scroll(advanced,tk.Text,state='disabled',wrap='word',height=12,width=62)
     frame.pack(fill='both',expand=True,pady=5)

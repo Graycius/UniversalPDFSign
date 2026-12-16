@@ -18,6 +18,15 @@ class Trust(unittest.TestCase):
             cache=e.SafeCache(d); cache['https://example.test/a']='XML'
             self.assertEqual(e.SafeCache(d)['https://example.test/a'],'XML')
             with self.assertRaises(KeyError): e.SafeCache(d,True)['https://example.test/a']
+    def test_cache_clock_precision_and_future(self):
+        import os,time
+        with tempfile.TemporaryDirectory() as d:
+            cache=e.SafeCache(d); key='https://example.test/a'; cache[key]='XML'
+            p=cache.path(key)
+            t=time.time_ns()+500_000_000; os.utime(p,ns=(t,t))
+            self.assertEqual(e.SafeCache(d)[key],'XML')
+            t=time.time_ns()+60_000_000_000; os.utime(p,ns=(t,t))
+            with self.assertRaises(KeyError): e.SafeCache(d)[key]
     def test_authenticated_payload_requires_anchor(self):
         from pyhanko.sign.validation.qualified import eutl_parse
         with self.assertRaises(ValueError): e.authenticated_payload(eutl_parse,self.xml(1),[])

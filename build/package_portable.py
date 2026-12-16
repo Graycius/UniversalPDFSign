@@ -1,7 +1,7 @@
 """Package and verify portable archive from the same directory as Setup."""
 import hashlib,pathlib,zipfile
 root=pathlib.Path('package')
-name='UniversalPDFSign-1.0.3-Portable'
+name='UniversalPDFSign-1.0.4-Portable'
 out=pathlib.Path('dist')/(name+'.zip')
 required=('UniversalPDFSign/UniversalPDFSign.exe','UniversalMiddleware/UniversalMiddleware.exe','UniversalMiddleware32/UniversalMiddleware32.exe','drivers/manifest.json')
 for n in required:
