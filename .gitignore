@@ -5,3 +5,10 @@ __pycache__/
 build/Universal*/
 dist/
 package/
+
+.venv32/
+dist32/
+work32/
+*.pyo
+.pytest_cache/
+migration-report/

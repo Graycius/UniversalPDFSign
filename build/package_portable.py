@@ -1,22 +1,67 @@
-"""Package and verify portable archive from the same directory as Setup."""
-import hashlib,pathlib,zipfile
-root=pathlib.Path('package')
-name='UniversalPDFSign-1.1.1-Portable'
-out=pathlib.Path('dist')/(name+'.zip')
-required=('UniversalPDFSign/UniversalPDFSign.exe','UniversalMiddleware/UniversalMiddleware.exe','UniversalMiddleware32/UniversalMiddleware32.exe','drivers/manifest.json')
-for n in required:
-    if not (root/n).is_file(): raise RuntimeError('Missing '+n)
-with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+"""Lossless portable ZIP, verify every archived byte before publishing."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import zipfile
+
+REQUIRED=('UniversalPDFSign/UniversalPDFSign.exe','UniversalMiddleware/UniversalMiddleware.exe',
+          'UniversalMiddleware32/UniversalMiddleware32.exe','drivers/manifest.json',
+          'AUTHORS.md','README.md')
+def digest(p):
+    with p.open('rb') as f: return hashlib.file_digest(f,'sha256').hexdigest()
+def payload(root):
+    root=Path(root)
+    rows={}
     for p in sorted(root.rglob('*')):
+        if p.is_symlink(): raise RuntimeError('Unexpected symlink: '+str(p))
         if not p.is_file(): continue
-        if p.name.lower().endswith('-setup.exe'): raise RuntimeError('Unexpected installer')
-        z.write(p,name+'/'+p.relative_to(root).as_posix())
-    z.writestr(name+'/Avvia.cmd','@echo off\r\nstart "" "%~dp0UniversalPDFSign\\UniversalPDFSign.exe" %*\r\n')
-    z.writestr(name+'/LEGGIMI.txt','Estrarre tutto lo ZIP. Avviare Avvia.cmd. Non separare i worker. Installare i middleware ufficiali. Hardware reale non collaudato.\r\n')
-with zipfile.ZipFile(out) as z:
-    if z.testzip() is not None: raise RuntimeError('Corrupt ZIP')
-    for n in required:
-        with z.open(name+'/'+n) as f,(root/n).open('rb') as orig:
-            if hashlib.file_digest(f,'sha256').digest()!=hashlib.file_digest(orig,'sha256').digest(): raise RuntimeError('Payload mismatch '+n)
-with out.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
-out.with_suffix('.zip.sha256').write_text(f'{digest}  {out.name}\n',encoding='ascii')
+        name=p.relative_to(root).as_posix()
+        if p.name.lower().endswith('-setup.exe'): raise RuntimeError('Unexpected nested installer')
+        if name.casefold() in (k.casefold() for k in rows): raise RuntimeError('Duplicate Windows path')
+        rows[name]={'sha256':digest(p),'size':p.stat().st_size}
+    if not set(REQUIRED)<=rows.keys(): raise RuntimeError('Missing required package file')
+    return rows
+def make_zip(root,out,name):
+    root=Path(root); out=Path(out)
+    rows=payload(root)
+    extra={'Avvia.cmd':b'@echo off\r\nstart "" "%~dp0UniversalPDFSign\\UniversalPDFSign.exe" %*\r\n',
+           'LEGGIMI.txt':b'Autore: Vito Strano\r\nEstrarre tutto lo ZIP. Avviare Avvia.cmd. Non separare i worker. Hardware reale non collaudato.\r\n'}
+    if set(extra)&rows.keys(): raise RuntimeError('Launcher conflict')
+    out.parent.mkdir(parents=True,exist_ok=True)
+    fd,tmp=tempfile.mkstemp(prefix='portable-',suffix='.zip',dir=out.parent); os.close(fd)
+    temp=Path(tmp)
+    try:
+        with zipfile.ZipFile(temp,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9,allowZip64=True) as z:
+            for n in rows: z.write(root/n,name+'/'+n)
+            for n,content in extra.items(): z.writestr(name+'/'+n,content)
+        with zipfile.ZipFile(temp) as z:
+            expected={name+'/'+n for n in (*rows,*extra)}
+            if len(z.namelist())!=len(expected) or set(z.namelist())!=expected or z.testzip() is not None:
+                raise RuntimeError('Invalid ZIP inventory or CRC')
+            for n,meta in rows.items():
+                with z.open(name+'/'+n) as f:
+                    if hashlib.file_digest(f,'sha256').hexdigest()!=meta['sha256']:
+                        raise RuntimeError('Payload mismatch '+n)
+                if z.getinfo(name+'/'+n).file_size!=meta['size']: raise RuntimeError('Size mismatch '+n)
+            for n,content in extra.items():
+                if z.read(name+'/'+n)!=content: raise RuntimeError('Launcher mismatch '+n)
+        os.replace(temp,out)
+    finally: temp.unlink(missing_ok=True)
+    out.with_suffix('.zip.sha256').write_text(f'{digest(out)}  {out.name}\n',encoding='ascii')
+    return rows
+def main():
+    name='UniversalPDFSign-1.1.2-Portable'
+    out=Path('dist')/(name+'.zip')
+    rows=make_zip(Path('package'),out,name)
+    setup=Path('dist/UniversalPDFSign-1.1.2-Setup.exe')
+    baseline={'setup':120929724,'portable':145595251}
+    current={'setup':setup.stat().st_size,'portable':out.stat().st_size}
+    report={'baseline_1.1.1_bytes':baseline,'current_bytes':current,
+            'change_percent':{k:round((current[k]/baseline[k]-1)*100,2) for k in baseline},
+            'payload_bytes':sum(r['size'] for r in rows.values()),'payload_files':len(rows),
+            'files':rows}
+    Path('dist/package-size-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    print(json.dumps({k:v for k,v in report.items() if k!='files'},indent=2))
+if __name__=='__main__': main()

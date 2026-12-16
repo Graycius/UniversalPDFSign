@@ -1,7 +1,8 @@
 """Broker locale, autorizzazione esplicita del codice dei driver."""
 import hashlib, json, os, struct, tempfile
 from pathlib import Path
-VERSION='1.1.1'
+VERSION='1.1.2'
+AUTHOR='Vito Strano'
 BASE=Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'.local/share')))/'UniversalPDFSign'
 CONFIG=BASE/'providers.json'
 KNOWN={

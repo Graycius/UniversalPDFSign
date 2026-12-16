@@ -1,12 +1,19 @@
 [Setup]
 AppId=UniversalPDFSign
 AppName=Universal PDF Sign
-AppVersion=1.1.1
+AppVersion=1.1.2
+AppPublisher=Vito Strano
+AppPublisherURL=https://github.com/Graycius/UniversalPDFSign
+AppSupportURL=https://github.com/Graycius/UniversalPDFSign/issues
+VersionInfoCompany=Vito Strano
+VersionInfoDescription=Universal PDF Sign - Setup
+VersionInfoVersion=1.1.2.0
 DefaultDirName={localappdata}\Programs\UniversalPDFSign
 DefaultGroupName=Universal PDF Sign
 OutputDir=..\dist
-OutputBaseFilename=UniversalPDFSign-1.1.1-Setup
-Compression=lzma2
+OutputBaseFilename=UniversalPDFSign-1.1.2-Setup
+Compression=lzma2/ultra
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
 PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\UniversalPDFSign\UniversalPDFSign.exe

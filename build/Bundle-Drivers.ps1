@@ -1,3 +1,4 @@
+param([switch]$FullDrivers)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $dest = Join-Path (Get-Location) 'package\drivers'
@@ -19,6 +20,7 @@ $null = Get-VerifiedFile ($base+'opensc-0.27.1.tar.gz') 'opensc-0.27.1.tar.gz' '
 $manifest += @{name='OpenSC 0.27.1 Light x64';file=$name;sha256=$hash;signer=$s.SignerCertificate.Subject;source=$base+$name}
 # Full installers, where available; on x64 the official OpenSC x64 installer
 # may already provide both architectures. Do not install competing variants automatically.
+if ($FullDrivers) {
 $release = Invoke-RestMethod 'https://api.github.com/repos/OpenSC/OpenSC/releases/tags/0.27.1'
 foreach ($variant in @('OpenSC-0.27.1_x64.msi','OpenSC-0.27.1_x86.msi','OpenSC-0.27.1-Light_x86.msi')) {
   try {
@@ -47,6 +49,9 @@ try {
 } catch {
   Remove-Item (Join-Path $dest $yn),(Join-Path $dest $ys) -Force -ErrorAction SilentlyContinue
   Write-Warning ('Yubico not bundled: '+$_.Exception.Message)
+}
+} else {
+  Write-Host 'Compact distribution: OpenSC Light x64 and matching source only. Other official drivers remain available separately.'
 }
 ConvertTo-Json -InputObject @($manifest) -Depth 4 | Set-Content -Encoding utf8 (Join-Path $dest 'manifest.json')
 Copy-Item 'build\DRIVER-LICENSES.txt' $dest

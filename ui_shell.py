@@ -308,6 +308,8 @@ def build_devices(app,p):
     frame.pack(fill='both',expand=True,pady=5)
 def build_help(app,p):
     title(p,'Guida rapida','Tutto quello che serve per iniziare, anche senza competenze tecniche.')
+    from middleware import AUTHOR,VERSION
+    ttk.Label(p,text='Universal PDF Sign '+VERSION+' — Autore: '+AUTHOR,style='Step.TLabel').pack(anchor='w',pady=(4,8))
     for heading,detail in (
         ('Firmare un PDF','Apri Firma, aggiungi il documento, scegli il certificato e conferma. Se richiesto, inserisci il PIN.'),
         ('Il certificato non compare','Collega la carta, apri Dispositivi e prova Rileva certificati. Poi cerca il software installato.'),

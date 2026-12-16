@@ -9,7 +9,7 @@ $py = (Resolve-Path '.venv32\Scripts\python.exe').Path
 if ($LASTEXITCODE -ne 0) { throw 'Install x86 dependencies failed' }
 & $py -m pip check
 if ($LASTEXITCODE -ne 0) { throw 'x86 dependencies invalid' }
-& $py -m PyInstaller --noconfirm --clean --onedir --console --distpath dist32 --workpath work32 --name UniversalMiddleware32 --collect-all PyKCS11 raw_bridge.py
+& $py -m PyInstaller --noconfirm --clean --noupx --version-file build\version_info.txt --onedir --console --distpath dist32 --workpath work32 --name UniversalMiddleware32 --collect-all PyKCS11 raw_bridge.py
 if ($LASTEXITCODE -ne 0) { throw 'Build x86 worker failed' }
 $r = '{"command":"ping"}' | & '.\dist32\UniversalMiddleware32\UniversalMiddleware32.exe' | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $r.ok -or $r.result.bits -ne 32) { throw 'x86 executable smoke test failed' }
