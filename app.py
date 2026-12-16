@@ -437,6 +437,57 @@ class App:
             self.status.set(('Scansione interrotta; risultati parziali — ' if self.scan_cancel.is_set() or any(x['state']=='not_checked' for x in self.scan_records) else '')+str(len(self.rows))+' opzioni di firma.')
         self.run(task,done)
         if self.busy: self.status.set('Ricerca certificati e dispositivi…')
+    def authenticate_certificates(self):
+        if self.busy or self.batch_active: return
+        choices=[(r,t) for r in self.scan_records for t in r.get('auth_tokens',[]) if r.get('path')]
+        if not choices:
+            messagebox.showinfo('Certificati protetti','Nessun token con certificati nascosti rilevato. Premi Rileva certificati e controlla che il dispositivo sia collegato.',parent=self.root); return
+        d=tk.Toplevel(self.root); d.title('Accedi ai certificati protetti'); fit_window(d,820,460); d.transient(self.root); d.grab_set()
+        area=ScrollArea(d,padding=12); area.pack(fill='both',expand=True)
+        ttk.Label(area.content,text='Scegli un solo dispositivo. Il PIN non viene conservato e non viene eseguita alcuna firma.',wraplength=680).pack(anchor='w')
+        frame,lb=with_scroll(area.content,tk.Listbox,height=8,width=65,exportselection=False); frame.pack(fill='both',expand=True,pady=8)
+        for record,t in choices: lb.insert('end',record['name']+' | '+(t['reader'] or t['token'].get('label',''))+(' | PIN bloccato' if t['pin_locked'] else ''))
+        protected=tk.BooleanVar(master=d,value=False)
+        ttk.Checkbutton(area.content,text='Inserisci PIN sul lettore, se supportato',variable=protected).pack(anchor='w')
+        if len(choices)==1: lb.selection_set(0)
+        def accept():
+            if not lb.curselection(): return
+            record,t=choices[lb.curselection()[0]]
+            if t['pin_locked']: messagebox.showerror('PIN','PIN bloccato: usa il gestore ufficiale.',parent=d); return
+            use_reader=protected.get()
+            if use_reader and not t['protected_path']: messagebox.showerror('PIN','Il dispositivo non segnala un lettore PIN protetto.',parent=d); return
+            final=t['pin_final_try']
+            if final and not messagebox.askyesno('Ultimo tentativo PIN','Il token segnala l’ultimo tentativo. Continuare?',parent=d,default='no'): return
+            if not messagebox.askyesno('Autenticazione','Accedere soltanto ai certificati di questo dispositivo? Per la firma sarà richiesta una nuova autenticazione.',parent=d,default='no'): return
+            pin=None if use_reader else simpledialog.askstring('PIN dispositivo','PIN (un solo tentativo):',show='*',parent=d)
+            if not use_reader and not pin: return
+            d.destroy()
+            req={'command':'scan_auth','module':record['path'],'token':t['token'],'protected':use_reader,'final_try_confirmed':final,'pin':pin}
+            def task():
+                try: return worker(req,timeout=120)
+                finally: req.pop('pin',None)
+            def done(tokens):
+                added=[]
+                for token in tokens:
+                    if token['token']!=t['token']: continue
+                    for c in token['certs']:
+                        if c['eligible']:
+                            added.append({'module':record['path'],'provider':record['name'],'bits':mw.pe_bits(record['path']),'reader':token.get('reader',''),'token':token['token'],'cert':c,'private_discovery':True})
+                if not added:
+                    messagebox.showinfo('Certificati protetti','Autenticazione completata, ma nessun certificato di firma idoneo. Controlla il dispositivo.',parent=self.root); return
+                keys={(r['module'],r['cert']['fingerprint'],json.dumps(r['token'],sort_keys=True)) for r in added}
+                rows=[r for r in self.rows if (r['module'],r['cert']['fingerprint'],json.dumps(r['token'],sort_keys=True)) not in keys]+added
+                self.rows=cd.recommend(rows,self.card_inventory); self.tree.delete(*self.tree.get_children())
+                for i,x in enumerate(self.rows):
+                    c=x['cert']; t2=x['token']
+                    self.tree.insert('','end',iid=str(i),values=(x['matched_reader'] or t2['model'] or t2['label'],x['provider']+' ('+str(x['bits'])+' bit)',c['subject'],c['issuer'],c['expires'][:10]))
+                if len(added)==1:
+                    for i,x in enumerate(self.rows):
+                        if x is added[0]: self.tree.selection_set(str(i)); self.tree.focus(str(i)); break
+                self.update_ui(); self.status.set('Certificati protetti disponibili. Il PIN non è stato conservato.')
+            self.run(task,done)
+        ttk.Button(area.content,text='Accedi ai certificati',command=accept).pack(anchor='w',pady=5)
+        ttk.Button(area.content,text='Annulla',command=d.destroy).pack(anchor='w',pady=5)
     def set_files(self,files):
         self.files=list(files); self.docs.delete(0,'end')
         for f in self.files: self.docs.insert('end',f)
@@ -541,7 +592,7 @@ class App:
                 if not protected and not native and not pin: stop('Firma annullata'); return
                 try: self.ledger.mark(i,'signing',digest)
                 except OSError as e: stop('Registro non scrivibile: firma non inviata'); messagebox.showerror('Firma',str(e),parent=self.root); return
-                req.update(command='sign',pin=pin)
+                req.update(command='sign',pin=pin,final_try_confirmed='ultimo tentativo' in warning.lower())
                 def task():
                     try: return worker(req)
                     finally: req.pop('pin',None)
@@ -568,6 +619,9 @@ class App:
             for row in rows:
                 if 'eu_result' in row:
                     parts.append(row['field']+' — AdES UE: '+row['eu_result']+'\nCertificato: '+row.get('eu_certificate','non conclusivo')+' | Tipo: '+row.get('eu_type','')+'\nCopertura: '+str(row.get('eu_scope',{})))
+            for row in rows:
+                if 'historical_result' in row:
+                    parts.append(row['field']+' — Validazione storica: '+row['historical_result']+'\nProva di esistenza: '+row.get('historical_poe','non attestata')+'\nEvidenza archivistica: '+row.get('historical_archive','non attestata')+'\nMarca della firma: '+row.get('historical_timestamp','non attestata'))
             if not rows: self.verify_summary.set('Nessuna firma incorporata nel PDF.')
             elif any(r.get('error') or not r.get('intact') or not r.get('valid') or r.get('docmdp_ok') is False for r in rows): self.verify_summary.set('Attenzione: almeno una firma non valida o non conclusiva. Leggi il rapporto.')
             else: self.verify_summary.set(f'{len(rows)} firme con integrità crittografica verificata. Fiducia e qualifica: vedere il rapporto.')

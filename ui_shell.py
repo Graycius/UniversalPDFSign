@@ -223,7 +223,7 @@ def build_sign(app,p):
     button_group(app,d,[('Apri selezionato',app.preview),('Rimuovi selezionati',app.remove_files),('Svuota elenco',lambda:app.set_files([])),('Sposta su',lambda:app.move_file(-1)),('Sposta giù',lambda:app.move_file(1))])
     ttk.Label(c,text='Chi deve firmare?',style='Heading.TLabel').pack(anchor='w')
     text(c,'Collega la smart card o il token USB. Se compare un solo certificato, viene selezionato automaticamente.').pack(anchor='w',pady=5)
-    button_group(app,c,[('Rileva certificati',app.scan),('Cerca middleware',app.auto_import),('Non trovi il dispositivo?',lambda:app.navigate('devices'))],True)
+    button_group(app,c,[('Rileva certificati',app.scan),('Cerca middleware',app.auto_import),('Accedi ai certificati protetti',app.authenticate_certificates),('Non trovi il dispositivo?',lambda:app.navigate('devices'))],True)
     frame,app.tree=with_scroll(c,ttk.Treeview,columns=('token','provider','owner','issuer','expiry'),show='headings',selectmode='browse',height=6)
     for key,name,width in [('token','Dispositivo',155),('provider','Metodo',145),('owner','Titolare',240),('issuer','Emittente',200),('expiry','Scadenza',105)]:
         app.tree.heading(key,text=name); app.tree.column(key,width=width)
@@ -257,7 +257,7 @@ def build_sign(app,p):
 def build_verify(app,p):
     title(p,'Verifica un PDF firmato','Controlla se il documento è integro e se le firme sono verificabili.')
     ttk.Label(p,text='Tipo di controllo',style='Step.TLabel').pack(anchor='w')
-    ttk.Radiobutton(p,text='Verifica europea (consigliata, richiede Internet)',variable=app.verify_mode,value='eu',command=app.sync_verify_mode).pack(anchor='w')
+    ttk.Radiobutton(p,text='Verifica europea e storica (consigliata, richiede Internet)',variable=app.verify_mode,value='eu',command=app.sync_verify_mode).pack(anchor='w')
     ttk.Radiobutton(p,text='Controllo tecnico offline',variable=app.verify_mode,value='offline',command=app.sync_verify_mode).pack(anchor='w')
     ttk.Radiobutton(p,text='Fiducia manuale (ancore configurate)',variable=app.verify_mode,value='manual',command=app.sync_verify_mode).pack(anchor='w')
     button_group(app,p,[('Scegli PDF da verificare…',app.start_verify),('Esporta rapporto',app.export_report)],True)
@@ -287,7 +287,7 @@ def build_devices(app,p):
     repair=button(app,p,'Ripristina servizio Smart Card',app.repair_smartcard,True); repair.pack(anchor='w',pady=4); app.repair_buttons.append(repair)
     text(p,'Se il servizio non è disponibile, usa il pulsante di ripristino. Non serve reinstallare i driver per questo errore.').pack(anchor='w')
     for heading,detail,actions in (
-        ('1. Collega il dispositivo','Inserisci la carta o il token USB, poi avvia un nuovo rilevamento.',[('Rileva certificati',app.scan)]),
+        ('1. Collega il dispositivo','Inserisci la carta o il token USB, poi avvia un nuovo rilevamento.',[('Rileva certificati',app.scan),('Accedi ai certificati protetti',app.authenticate_certificates)]),
         ('2. Cerca il software installato','Il programma cerca le librerie PKCS#11, anche senza firma digitale. Autorizza solo quelle provenienti dal produttore ufficiale.',[('Cerca middleware',app.auto_import),('Cerca in una cartella',app.search_folder)]),
         ('3. Installa il software mancante','Scegli il produttore oppure un pacchetto ufficiale già in tuo possesso.',[('Siti ufficiali dei produttori',app.portals),('Pacchetti inclusi offline',app.install_bundled),('Installer locale',app.install_local)])):
         ttk.Label(p,text=heading,style='Step.TLabel').pack(anchor='w',pady=(11,3))

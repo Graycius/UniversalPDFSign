@@ -1,7 +1,7 @@
 """Broker locale, autorizzazione esplicita del codice dei driver."""
 import hashlib, json, os, struct, tempfile
 from pathlib import Path
-VERSION='1.1.0'
+VERSION='1.1.1'
 BASE=Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'.local/share')))/'UniversalPDFSign'
 CONFIG=BASE/'providers.json'
 KNOWN={
@@ -92,22 +92,26 @@ def check_module(path):
 _dll_dir=None
 _dependency_handles=[]
 _native_module=None
+_dll_locks=None
 def prepare_windows_module(path):
     if os.name!='nt': return
     import ctypes
     from runtime_guard import MiddlewareDependency,MiddlewareArchitecture,MiddlewareInitialization,MiddlewareEntryPoint
-    global _dll_dir,_native_module,_dependency_handles
-    if not ctypes.windll.kernel32.SetDefaultDllDirectories(0x00001000):
+    global _dll_dir,_native_module,_dependency_handles,_dll_locks
+    if not ctypes.windll.kernel32.SetDefaultDllDirectories(0x00000C00):
         raise MiddlewareInitialization()
     from dependency_paths import verified_dirs
     from runtime_guard import MiddlewareDependencyChanged
     row=next((x for x in approved() if x['path'].casefold()==str(Path(path).resolve()).casefold()),None)
-    try: dirs=verified_dirs(path,row.get('dependency_dirs',[]),pe_bits,sha256) if row and row.get('dependency_dirs') else []
+    try:
+        from dll_guard import lock_manifest
+        if row: _dll_locks,dirs=lock_manifest(path,row,pe_bits,sha256)
+        else: dirs=[] # direct loader unit tests only; production load_module checks authorization
     except (OSError,ValueError,struct.error): raise MiddlewareDependencyChanged() from None
     _dependency_handles=[os.add_dll_directory(d) for d in dirs]
     _dll_dir=os.add_dll_directory(str(Path(path).parent))
     try:
-        _native_module=ctypes.WinDLL(path,winmode=0x00001100)
+        _native_module=ctypes.WinDLL(path,winmode=0x00000D00)
     except OSError as e:
         error={126:MiddlewareDependency,193:MiddlewareArchitecture,1114:MiddlewareInitialization,127:MiddlewareEntryPoint}.get(getattr(e,'winerror',None))
         if error: raise error() from None
@@ -158,13 +162,32 @@ def certificates(session):
 def scan(path):
     rows=[]
     for t in load_module(path).get_tokens():
-        row={'token':token_ref(t),'certs':[],'note':'','reader':str(getattr(t.slot,'slot_description','')).strip()}
+        from pkcs11 import TokenFlag
+        row={'token':token_ref(t),'certs':[],'note':'','reader':str(getattr(t.slot,'slot_description','')).strip(), 'pin_locked':bool(t.flags & TokenFlag.USER_PIN_LOCKED),'pin_final_try':bool(t.flags & TokenFlag.USER_PIN_FINAL_TRY),'protected_path':bool(t.flags & TokenFlag.PROTECTED_AUTHENTICATION_PATH)}
         try:
             with t.open() as s: row['certs']=certificates(s)
         except Exception as e: row['note']=type(e).__name__
         if not row['certs'] and not row['note']: row['note']='Nessun certificato pubblico leggibile; il dispositivo potrebbe richiedere autenticazione tramite il software ufficiale.'
         rows.append(row)
     return rows
+
+def scan_authenticated(req):
+    """One explicitly selected token and one login; never sign in discovery."""
+    from pkcs11 import TokenFlag,PROTECTED_AUTH
+    from runtime_guard import PinLocked,ProtectedPathUnsupported
+    token=choose_token(load_module(req['module']),req['token'])
+    if token.flags & TokenFlag.USER_PIN_LOCKED: raise PinLocked()
+    if token.flags & TokenFlag.USER_PIN_FINAL_TRY and not req.get('final_try_confirmed'): raise ValueError('Ultimo tentativo PIN: conferma necessaria')
+    protected=bool(req.get('protected'))
+    if protected and not token.flags & TokenFlag.PROTECTED_AUTHENTICATION_PATH: raise ProtectedPathUnsupported()
+    pin=PROTECTED_AUTH if protected else req.pop('pin',None)
+    if not protected and (not isinstance(pin,str) or not pin): raise ValueError('PIN assente')
+    try:
+        with token.open(user_pin=pin) as session:
+            pin=None
+            result=certificates(session)
+    finally: req.pop('pin',None); pin=None
+    return [{'token':token_ref(token),'reader':str(getattr(token.slot,'slot_description','')).strip(),'certs':result,'note':'','private_discovery':True}]
 
 def configure_dependency(module,entry=None,remove=False):
     from dependency_paths import verified_dirs

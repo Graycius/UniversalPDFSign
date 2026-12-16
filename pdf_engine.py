@@ -118,10 +118,12 @@ def native_token(req):
     token=choose_token(load_module(req['module']),req['token'])
     if token.flags & TokenFlag.USER_PIN_LOCKED: raise ValueError('PIN bloccato')
     if req.get('protected') and not token.flags & TokenFlag.PROTECTED_AUTHENTICATION_PATH: raise ValueError('PIN protetto non supportato')
-    with token.open() as session:
-        found=[c for c in certificates(session) if c['id']==req['cert']['id'] and c['fingerprint']==req['cert']['fingerprint'] and c['eligible']]
-        if len(found)!=1: raise ValueError('Certificato assente, cambiato o ambiguo')
+    if not req.get('private_discovery'):
+        with token.open() as session:
+            found=[c for c in certificates(session) if c['id']==req['cert']['id'] and c['fingerprint']==req['cert']['fingerprint'] and c['eligible']]
+            if len(found)!=1: raise ValueError('Certificato assente, cambiato o ambiguo')
     warning='ATTENZIONE: ultimo tentativo PIN segnalato dal token.' if token.flags & TokenFlag.USER_PIN_FINAL_TRY else ''
+    if req.get('private_discovery'): warning+=' Certificato privato: identità verificata nuovamente dopo login, prima della firma.'
     return token,warning
 
 def preflight(req):
@@ -162,6 +164,8 @@ def sign_pdf(req):
             yield bridge_client.signer(req)
             return
         token,_=native_token(req)
+        from pkcs11 import TokenFlag
+        if token.flags & TokenFlag.USER_PIN_FINAL_TRY and not req.get('final_try_confirmed'): raise ValueError('Ultimo tentativo PIN: nuova conferma necessaria')
         pin=PROTECTED_AUTH if req.get('protected') else req.pop('pin',None)
         if pin is None or pin=='': raise ValueError('PIN assente')
         with token.open(user_pin=pin) as session:

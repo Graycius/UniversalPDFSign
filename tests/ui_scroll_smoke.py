@@ -148,6 +148,9 @@ class ScrollUI(unittest.TestCase):
                     self.assertLess(area.canvas.yview()[1],1)
                     buttons={w.cget('text'):w for w in walk(d) if isinstance(w,ttk.Button)}
                     buttons['Ultima'].invoke(); self.layout()
+                    buttons['200%'].invoke(); self.layout()
+                    self.assertEqual(str(buttons['Conferma posizione'].cget('state')),'disabled')
+                    buttons['Adatta pagina / azzera riquadro'].invoke(); self.layout()
                     buttons['In basso a destra'].invoke(); self.layout()
                     area.canvas.yview_moveto(1); self.layout()
                     b=buttons['Conferma posizione']

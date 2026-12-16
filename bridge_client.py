@@ -24,14 +24,18 @@ def request(req):
     return call(bridge_cmd(),req,timeout=180,nested=True)
 def decode(s): return base64.b64decode(s,validate=True)
 def scan(path):
-    rows=request({'command':'scan','module':path})
+    return parse_rows(request({'command':'scan','module':path}))
+def scan_authenticated(req):
+    try: return parse_rows(request(req),private=True)
+    finally: req.pop('pin',None)
+def parse_rows(rows,private=False):
     for row in rows:
         parsed=[]
         for c in row['certs']:
             try:
                 info=cert_info(decode(c['der']))
                 if info['fingerprint']!=c['fingerprint']: continue
-                parsed.append(dict(info,id=c['id'],label=c['label']))
+                parsed.append(dict(info,id=c['id'],label=c['label'],**({'der':c['der']} if private else {})))
             except (ValueError,TypeError): continue
         row['certs']=parsed
     return rows
@@ -50,8 +54,12 @@ def signer(req):
     if req.get('protected') and not row.get('protected_path'): raise ProtectedPathUnsupported()
     pool=row['certs']
     selected=[c for c in pool if c['id']==req['cert']['id'] and c['fingerprint']==req['cert']['fingerprint']]
-    if len(selected)!=1: raise ValueError('Certificato ambiguo')
-    der=decode(selected[0]['der'])
+    if req.get('private_discovery'):
+        der=decode(req['cert']['der'])
+        if len(der)>128*1024: raise ValueError('Certificato troppo grande')
+    else:
+        if len(selected)!=1: raise ValueError('Certificato ambiguo')
+        der=decode(selected[0]['der'])
     info=cert_info(der)
     if not info['eligible'] or info['fingerprint']!=req['cert']['fingerprint']: raise ValueError('Certificato non idoneo')
     leaf=x509.Certificate.load(der)
@@ -75,7 +83,7 @@ def signer(req):
             if self.used: raise ValueError('Operazione di firma già inviata')
             self.used=True
             payload={k:req[k] for k in ('module','token','cert')}
-            payload.update(command='sign',protected=req.get('protected',False),pin=req.pop('pin',None),algorithm=alg,data=base64.b64encode(data).decode())
+            payload.update(command='sign',protected=req.get('protected',False),private_discovery=bool(req.get('private_discovery')),final_try_confirmed=bool(req.get('final_try_confirmed')),pin=req.pop('pin',None),algorithm=alg,data=base64.b64encode(data).decode())
             try: result=await asyncio.to_thread(request,payload)
             finally: payload.pop('pin',None)
             raw=decode(result['signature'])

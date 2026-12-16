@@ -143,7 +143,9 @@ async def sync(scope='IT',refresh=False):
 async def verify(path,scope='IT'):
     import aiohttp
     from pyhanko.pdf_utils.reader import PdfFileReader
-    from pyhanko.sign.validation.ades import ades_basic_validation
+    from pyhanko.sign.validation.ades import ades_basic_validation,ades_timestamp_validation
+    from pyhanko.sign.validation.status import TimestampSignatureStatus
+    from historical_validation import evaluate
     from pyhanko.sign.validation.policy_decl import SignatureValidationSpec
     from pyhanko.sign.validation.qualified.tsp import TSPTrustManager
     from pyhanko_certvalidator.context import CertValidationPolicySpec
@@ -170,14 +172,25 @@ async def verify(path,scope='IT'):
             if len(payload)>MAX_PDF or sha256(payload).hexdigest()!=digest: raise ValueError('Documento modificato')
             signatures=PdfFileReader(io.BytesIO(payload),strict=True).embedded_signatures
             if len(signatures)!=len(base): raise ValueError('Documento modificato')
+            import time
+            deadline=time.monotonic()+210
             for sig,row in zip(signatures,base):
                 row['eu_scope']=info
+                if time.monotonic()>=deadline:
+                    row['eu_result']='Non conclusiva: budget complessivo raggiunto'; row['historical_result']='Non eseguita: limite complessivo'; continue
                 if row.get('error') or not row.get('valid') or not row.get('intact') or row.get('docmdp_ok') is False:
-                    row['eu_result']='Integrità o modifiche non valide: qualifica non attestata'; continue
+                    row['eu_result']='Integrità o modifiche non valide: qualifica non attestata'; row['historical_result']='Non eseguita: integrità non attestata'; continue
                 if sig.sig_object.get('/Type')=='/DocTimeStamp':
-                    row['eu_result']='Marca documentale: verifica qualificata separata non implementata'; continue
+                    try:
+                        def imprint(alg):
+                            if alg.lower()!=sig.md_algorithm.lower(): raise ValueError('Algoritmo marca non coerente')
+                            return sig.compute_digest()
+                        result=await asyncio.wait_for(ades_timestamp_validation(sig.signed_data,spec,imprint,status_cls=TimestampSignatureStatus),timeout=max(0.1,min(45,deadline-time.monotonic())))
+                        row['eu_result']='Marca documentale: '+str(result.ades_subindic)
+                    except Exception as e: row['eu_result']='Marca documentale non conclusiva: '+type(e).__name__
+                    row['historical_result']='Marca documentale: evidenza valutata nella catena storica delle firme precedenti; qualificazione non attestata'; continue
                 try:
-                    result=await asyncio.wait_for(ades_basic_validation(sig.signed_data,validation_spec=spec,raw_digest=sig.compute_digest()),timeout=90)
+                    result=await asyncio.wait_for(ades_basic_validation(sig.signed_data,validation_spec=spec,raw_digest=sig.compute_digest()),timeout=max(0.1,min(65,deadline-time.monotonic())))
                     status=result.ades_subindic
                     row['eu_result']=str(status)
                     q=getattr(getattr(result,'api_status',None),'qualification_result',None)
@@ -187,4 +200,9 @@ async def verify(path,scope='IT'):
                         row['eu_type']=str(getattr(qs,'qc_type',''))
                     if info['missing'] or info['errors']: row['eu_result']+=' | copertura incompleta'
                 except Exception as e: row['eu_result']='Non conclusiva: '+type(e).__name__
+                remaining=deadline-time.monotonic()
+                if remaining>0:
+                    row.update(await evaluate(sig,spec,min(55,remaining)))
+                    if info['missing'] or info['errors']: row['historical_result']+=' | copertura UE incompleta'
+                else: row['historical_result']='Non eseguita: limite complessivo'
         return base

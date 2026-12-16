@@ -45,6 +45,7 @@ def scan_providers(registered,invoke,windows,progress,cancel,total_timeout=100,c
             else:
                 tokens=invoke({'command':'scan','module':path},min(18,remaining))
                 eligible=0; rejected=0; problems=[]
+                record['auth_tokens']=[dict(token=t['token'],reader=t.get('reader',''),pin_locked=bool(t.get('pin_locked')),pin_final_try=bool(t.get('pin_final_try')),protected_path=bool(t.get('protected_path'))) for t in tokens if not any(c.get('eligible') for c in t['certs'])]
                 for t in tokens:
                     if t.get('note'): problems.append(t['note'])
                     for c in t['certs']:

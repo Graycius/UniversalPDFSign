@@ -23,6 +23,12 @@ def page_index(value,total):
     if not 0<=index<total:
         raise ValueError(f'Scegliere una pagina da 1 a {total}')
     return index
+def zoom_scale(w,h,cw,ch,zoom):
+    if not (0<w<=20000 and 0<h<=20000): raise ValueError('Dimensioni pagina non supportate')
+    base=min((max(300,cw)-16)/w,(max(240,ch)-16)/h,2.0)
+    requested=base*zoom/100
+    return min(requested,4096/w,4096/h,math.sqrt(12_000_000/(w*h)))
+
 def select_position(parent,source,digest):
     import pypdfium2 as pdfium
     from PIL import ImageTk
@@ -38,7 +44,11 @@ def select_position(parent,source,digest):
     nav=ttk.Frame(top); nav.pack(fill='x',pady=6)
     page_number=tk.StringVar(value='1'); count=tk.StringVar(value=f'di {len(doc)} pagine')
     status=tk.StringVar(value='Seleziona la pagina e disegna il riquadro.')
-    cv=tk.Canvas(body,width=max(320,min(880,dw-60)),height=max(240,min(620,dh-180)),background='#e2e8f0',highlightthickness=0); cv.pack(fill='both',expand=True,padx=10,pady=4)
+    viewport=ttk.Frame(body); viewport.pack(fill='both',expand=True,padx=10,pady=4); viewport.columnconfigure(0,weight=1); viewport.rowconfigure(0,weight=1)
+    cv=tk.Canvas(viewport,width=max(320,min(880,dw-60)),height=max(240,min(620,dh-180)),background='#e2e8f0',highlightthickness=0); cv.grid(row=0,column=0,sticky='nsew')
+    vs=ttk.Scrollbar(viewport,orient='vertical',command=cv.yview); hs=ttk.Scrollbar(viewport,orient='horizontal',command=cv.xview)
+    vs.grid(row=0,column=1,sticky='ns'); hs.grid(row=1,column=0,sticky='ew'); cv.configure(yscrollcommand=vs.set,xscrollcommand=hs.set)
+    zoom=tk.IntVar(master=d,value=100); zoom_label=tk.StringVar(master=d,value='Adatta pagina')
     bar=ttk.Frame(body,padding=10); bar.pack(fill='x')
     ttk.Label(bar,textvariable=status,wraplength=550).pack(side='left')
     result={'value':None}; state={'page':None,'bitmap':None,'image':None,'offset':(0,0),'rect':None,'start':None,'selection':None,'index':0}
@@ -57,11 +67,13 @@ def select_position(parent,source,digest):
         w,h=page.get_size()
         if not (0<w<=20000 and 0<h<=20000): raise ValueError('Dimensioni pagina non supportate')
         cw=max(300,cv.winfo_width()); ch=max(240,cv.winfo_height())
-        scale=min((cw-16)/w,(ch-16)/h,2.0)
+        scale=zoom_scale(w,h,cw,ch,zoom.get())
         bitmap=page.render(scale=scale); state['bitmap']=bitmap
         image=ImageTk.PhotoImage(bitmap.to_pil().copy(),master=d); state['image']=image
         x=max(0,(cw-image.width())//2); y=max(0,(ch-image.height())//2)
         state['offset']=(x,y); cv.create_image(x,y,image=image,anchor='nw')
+        cv.configure(scrollregion=(0,0,max(cw,image.width()+x),max(ch,image.height()+y))); cv.xview_moveto(0); cv.yview_moveto(0)
+        zoom_label.set(('Adatta pagina' if zoom.get()==100 else str(zoom.get())+'%')+' | riquadro da selezionare')
         count.set(f'di {len(doc)} pagine')
         d.title(f'Posizione della firma — {Path(source).name} — Pagina {i+1}/{len(doc)}')
         status.set(f'Pagina {i+1}/{len(doc)}: trascina il riquadro della firma.')
@@ -90,11 +102,11 @@ def select_position(parent,source,digest):
         return False
     def point(e):
         x,y=state['offset']; im=state['image']
-        return max(0,min(im.width(),e.x-x)),max(0,min(im.height(),e.y-y))
+        return max(0,min(im.width(),cv.canvasx(e.x)-x)),max(0,min(im.height(),cv.canvasy(e.y)-y))
     def press(e):
         if not state['image'] or not can_select(): return
         x,y=state['offset']; im=state['image']
-        if not(x<=e.x<=x+im.width() and y<=e.y<=y+im.height()): return
+        if not(x<=cv.canvasx(e.x)<=x+im.width() and y<=cv.canvasy(e.y)<=y+im.height()): return
         state['start']=point(e); state['selection']=None; ok.configure(state='disabled')
         if state['rect'] is not None: cv.delete(state['rect'])
         a,b=state['start']; state['rect']=cv.create_rectangle(a+x,b+y,a+x,b+y,outline='#005eb8',width=3,fill='',dash=(6,3))
@@ -141,13 +153,27 @@ def select_position(parent,source,digest):
     ttk.Button(tools,text='In basso a sinistra',command=lambda:preset('bl')).pack(side='left',padx=3)
     ttk.Button(tools,text='In alto a destra',command=lambda:preset('tr')).pack(side='left',padx=3)
     ttk.Button(tools,text='In alto a sinistra',command=lambda:preset('tl')).pack(side='left',padx=3)
+    zoom_bar=ttk.Frame(top); zoom_bar.pack(fill='x',pady=4)
+    def set_zoom(value):
+        value=max(50,min(400,value)); zoom.set(value); safe_render(state['index'])
+    ttk.Button(zoom_bar,text='Zoom −',command=lambda:set_zoom(zoom.get()-25)).pack(side='left')
+    ttk.Button(zoom_bar,text='Zoom +',command=lambda:set_zoom(zoom.get()+25)).pack(side='left',padx=4)
+    ttk.Button(zoom_bar,text='200%',command=lambda:set_zoom(200)).pack(side='left')
+    ttk.Button(zoom_bar,text='400%',command=lambda:set_zoom(400)).pack(side='left',padx=4)
+    ttk.Label(zoom_bar,textvariable=zoom_label).pack(side='left',padx=4)
+    def wheel(e):
+        if e.delta: cv.yview_scroll(-max(1,abs(e.delta)//120)*3 if e.delta>0 else max(1,abs(e.delta)//120)*3,'units')
+        return 'break'
+    cv.bind('<MouseWheel>',wheel); cv.bind('<Button-4>',lambda e:(cv.yview_scroll(-3,'units'),'break')[1]); cv.bind('<Button-5>',lambda e:(cv.yview_scroll(3,'units'),'break')[1])
     def fit():
-        safe_render(state['index'])
+        set_zoom(100)
     ttk.Button(tools,text='Adatta pagina / azzera riquadro',command=fit).pack(side='left',padx=8)
     ttk.Button(bar,text='Annulla',command=d.destroy).pack(side='right',padx=5)
     ok=ttk.Button(bar,text='Conferma posizione',command=accept,state='disabled'); ok.pack(side='right')
     cv.bind('<ButtonPress-1>',press); cv.bind('<B1-Motion>',drag); cv.bind('<ButtonRelease-1>',release)
     d.bind('<Alt-Left>',lambda e:navigate(-1)); d.bind('<Alt-Right>',lambda e:navigate(1))
+    d.bind('<Control-plus>',lambda e:set_zoom(zoom.get()+25)); d.bind('<Control-minus>',lambda e:set_zoom(zoom.get()-25))
+    d.bind('<Control-Key-0>',lambda e:set_zoom(100))
     d.bind('<Escape>',lambda e:d.destroy())
     page_number.trace_add('write',page_changed)
     d.update_idletasks(); area.refresh(); d.update_idletasks(); safe_render()

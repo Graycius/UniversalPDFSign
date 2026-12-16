@@ -45,12 +45,37 @@ def scan(lib):
         if not row['certs'] and not row['note']: row['note']='Nessun certificato pubblico leggibile; potrebbe essere richiesta autenticazione.'
         rows.append(row)
     return rows
+def scan_authenticated(lib,req):
+    from runtime_guard import PinLocked,ProtectedPathUnsupported
+    matches=[slot for slot in lib.getSlotList(tokenPresent=True) if ref(lib,slot)==req['token']]
+    if len(matches)!=1: raise ValueError('Token absent or ambiguous')
+    slot=matches[0]; info=lib.getTokenInfo(slot)
+    if info.flags & P.CKF_USER_PIN_LOCKED: raise PinLocked()
+    if info.flags & P.CKF_USER_PIN_FINAL_TRY and not req.get('final_try_confirmed'): raise ValueError('Ultimo tentativo PIN: conferma necessaria')
+    protected=bool(req.get('protected'))
+    if protected and not info.flags & P.CKF_PROTECTED_AUTHENTICATION_PATH: raise ProtectedPathUnsupported()
+    pin=None if protected else req.pop('pin',None)
+    if not protected and (not isinstance(pin,str) or not pin): raise ValueError('PIN required')
+    s=lib.openSession(slot); logged=False
+    try:
+        s.login(pin); logged=True; pin=None
+        if ref(lib,slot)!=req['token']: raise ValueError('Token changed')
+        return [{'token':ref(lib,slot),'reader':str(lib.getSlotInfo(slot).slotDescription).strip(),'certs':certs(s),'note':'','private_discovery':True}]
+    finally:
+        req.pop('pin',None); pin=None
+        if logged:
+            try: s.logout()
+            except P.PyKCS11Error: pass
+        s.closeSession()
 def raw_sign(lib,req):
     matches=[slot for slot in lib.getSlotList(tokenPresent=True) if ref(lib,slot)==req['token']]
     if len(matches)!=1: raise ValueError('Token absent or ambiguous')
     slot=matches[0]
     info=lib.getTokenInfo(slot)
-    if info.flags & P.CKF_USER_PIN_LOCKED: raise ValueError('PIN locked')
+    if info.flags & P.CKF_USER_PIN_LOCKED:
+        from runtime_guard import PinLocked
+        raise PinLocked()
+    if info.flags & P.CKF_USER_PIN_FINAL_TRY and not req.get('final_try_confirmed'): raise ValueError('Ultimo tentativo PIN: nuova conferma necessaria')
     protected=bool(req.get('protected'))
     if protected and not info.flags & P.CKF_PROTECTED_AUTHENTICATION_PATH: raise ValueError('No protected PIN path')
     pin=None if protected else req.pop('pin',None)
@@ -76,7 +101,7 @@ def raw_sign(lib,req):
         return [c for c in certs(s) if c['id']==req['cert']['id'] and c['fingerprint']==req['cert']['fingerprint']]
     try:
         # Bind the actual public certificate before consuming a PIN attempt.
-        if len(matching_cert())!=1: raise ValueError('Certificate missing or changed')
+        if not req.get('private_discovery') and len(matching_cert())!=1: raise ValueError('Certificate missing or changed')
         s.login(pin); logged=True; pin=None
         if ref(lib,slot)!=req['token'] or len(matching_cert())!=1: raise ValueError('Token changed')
         keys=s.findObjects([(P.CKA_CLASS,P.CKO_PRIVATE_KEY),(P.CKA_ID,list(bytes.fromhex(req['cert']['id']))),(P.CKA_KEY_TYPE,keytype),(P.CKA_SIGN,True)])
@@ -95,9 +120,9 @@ def main():
         req=read_request(sys.stdin.buffer)
         cmd=req['command']
         if cmd=='ping': result={'bits':struct.calcsize('P')*8,'backend':'PyKCS11'}
-        elif cmd in ('scan','sign'):
+        elif cmd in ('scan','scan_auth','sign'):
             lib=load(req['module'])
-            result=scan(lib) if cmd=='scan' else raw_sign(lib,req)
+            result=scan(lib) if cmd=='scan' else scan_authenticated(lib,req) if cmd=='scan_auth' else raw_sign(lib,req)
         else: raise ValueError('Unknown command')
         out={'ok':True,'result':result}
     except Exception as e:
