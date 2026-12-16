@@ -256,7 +256,7 @@ La 1.1.3 usa compressione lossless LZMA2/ultra per il Setup e ZIP Deflate 9 per 
 
 **Collaudo automatico:** [GitHub Actions 1.1.3](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640) completato con successo, inclusi test di integrazione SoftHSM, worker x86/x64, CAPI/CNG e verifica ZIP. I controlli online delle liste e UI Automation sono diagnostici e non bloccanti. Non equivalgono a collaudo con carte fisiche, certificazione eIDAS o test umano di accessibilità.
 
-[Schermate originali della build (artifact ZIP)](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640/artifacts/16991700352) · [Audit 1.1.3](AUDIT-1.1.3.md) · [Autore](AUTHORS.md)
+[Schermate originali della build (artifact ZIP)](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640/artifacts/16991700352) · [Audit 1.1.3](docs/AUDIT.md#113) · [Autore](AUTHORS.md)
 
 <details>
 <summary>Compilazione per sviluppatori (non necessaria per usare il programma)</summary>
@@ -282,8 +282,8 @@ La build completa è predefinita. Il profilo compatto è disponibile con `-FullD
 
 **Vito Strano — Universal PDF Sign.** Repository ufficiale: [Graycius/UniversalPDFSign](https://github.com/Graycius/UniversalPDFSign). Per segnalare problemi usa [Issues](https://github.com/Graycius/UniversalPDFSign/issues), evitando dati personali e PIN.
 
-- [Cronologia tecnica e versioni precedenti del README](docs/archive/CHANGELOG-1.1.3.md)
-- [Stato migrazione da IPTM](MIGRATION.md) e [archivio delle release nel repository dedicato](https://github.com/Graycius/UniversalPDFSign/releases)
+- [Cronologia delle versioni](docs/CHANGELOG.md) · [Raccolta audit tecnici](docs/AUDIT.md)
+- [Provenienza e migrazione conclusa](docs/archive/README.md) · [Archivio delle release](https://github.com/Graycius/UniversalPDFSign/releases)
 - [OpenSC](https://github.com/OpenSC/OpenSC), [Yubico PIV Tool](https://developers.yubico.com/yubico-piv-tool/), [pyHanko](https://docs.pyhanko.eu/), [PKI Difesa](https://pki.difesa.it/).
 - [Licenze e avvisi dei componenti terzi](build/DRIVER-LICENSES.txt). Le attribuzioni e licenze originali dei componenti di terzi restano valide.
 

@@ -1,2 +1,0 @@
-# Audit 1.0.3
-Correzione PC/SC 0x8010001D/1E, separazione lettore assente e carta assente, traduzione messaggi, ripristino esplicito servizio SCardSvr con UAC e configurazione manuale solo su conferma. Nessuna modifica al PATH o driver. Nessun avvio ripetuto automatico. Controllo esito mediante SCM e PC/SC, nuova scansione; codice HRESULT nella diagnostica. Timer Tk cancellati su chiusura ordinaria. Test mock HRESULT e flusso UI; ripristino amministrativo reale non eseguito in CI, hardware e criteri di dominio richiedono collaudo locale.
