@@ -1,0 +1,59 @@
+name: Publish manual screenshots
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/manual-screenshots.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: manual-screenshots
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Graycius/UniversalPDFSign' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download exact successful release UI captures
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49781163640
+          name: actual-ui-screenshots-1.1.3
+          path: docs/images/1.1.3
+      - name: Verify the eight PNG files and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,struct
+          from pathlib import Path
+          folder=Path("docs/images/1.1.3")
+          expected={"01-home.png","02-documenti.png","03-certificato.png","04-conferma.png","05-verifica.png","06-dispositivi.png","07-guida.png","08-home-compatta.png"}
+          files={p.name for p in folder.iterdir() if p.is_file()}
+          if files-{"manifest.json"}!=expected: raise SystemExit("Unexpected screenshot inventory")
+          images=[]
+          for name in sorted(expected):
+              data=(folder/name).read_bytes()
+              if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16]!=b"IHDR":
+                  raise SystemExit("Not a PNG: "+name)
+              w,h=struct.unpack(">II",data[16:24])
+              if not (320<=w<=1600 and 240<=h<=1200): raise SystemExit("Invalid screenshot dimensions")
+              images.append({"file":name,"width":w,"height":h,"sha256":hashlib.sha256(data).hexdigest()})
+          (folder/"manifest.json").write_text(json.dumps({"version":"1.1.3","source_commit":"4f93f9caf96394dc229517c87a13fb8fb0f3555b","run_id":49781163640,"artifact_id":16991700352,"demo_data":True,"images":images},indent=2)+"\n")
+          PY
+      - name: Commit only the verified screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/images/1.1.3
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'docs: add authentic 1.1.3 UI screenshots from verified CI artifact'
+          git push origin HEAD:main

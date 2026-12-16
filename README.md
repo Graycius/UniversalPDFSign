@@ -1,77 +1,289 @@
-# Universal PDF Sign 1.1.3 — anteprima tecnica
+# Universal PDF Sign
 
-**Autore e sviluppatore: Vito Strano.**
+**Firma e verifica digitalmente i tuoi PDF su Windows, con una procedura guidata.**
 
-**Repository autonomo.** Sorgenti 1.1.1 trasferiti da IPTM, commit originale `e983fd15dac2f99db9825f6782eb48aaf51e1d07`. I download storici puntano ancora a IPTM finché gli asset non sono verificati nella nuova sede. [Stato migrazione](MIGRATION.md).
+Autore e sviluppatore: **Vito Strano** · Versione **1.1.3 Full Edition** · Anteprima tecnica
 
-Applicazione Windows autonoma, nessun WordPress, server o database. Firma locale tramite middleware PKCS#11 (incluso AtosSCAPIPKCS11.dll della Difesa, se installato e compatibile), OpenSC, Bit4id e altri moduli ufficiali. Il broker usa un processo separato per ogni operazione, non un sandbox di sicurezza. Registrare esclusivamente driver ufficiali verificati; non vengono ridistribuiti driver proprietari. Non è un software certificato.
+[Scarica il Setup Windows (118,57 MB)](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Setup.exe) · [Scarica il Portable ZIP (148,57 MB)](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Portable.zip) · [Tutte le versioni](https://github.com/Graycius/UniversalPDFSign/releases)
 
-- Firma PAdES B-B/B-T e B-LT/B-LTA sperimentali con ancore di fiducia PEM/DER esplicitamente selezionate e servizi di revoca/TSA raggiungibili. L'opzione di rete non equivale a verifica eIDAS qualificata.
-- Firma visibile configurabile in punti PDF (origine inferiore sinistra), oppure invisibile; firma multipla in sequenza e batch con conferma e PIN distinti per ogni file. Nessuna riscrittura dell'originale.
-- Verifica con distinzione integrità/fiducia; la mancata verifica offline non dimostra revoca o invalidità. Nessuna qualificazione automatica da nome del gestore.
-- Gestori: ATe/CMD, Aruba, InfoCert, Namirial, Poste, InfoCamere, Actalis, Intesi Group e altri dispositivi PKCS#11. Ogni modello/driver deve essere collaudato. CNG/CAPI nativo, CSC remoto, DLL PKCS#11 aggregatrice per applicazioni terze, EU TSL automatica, preview integrata e installer firmato non implementati. Windows x64 con worker PKCS#11 x86 separato.
-- Non usare su documenti operativi prima del collaudo con hardware reale. Non sono inclusi certificati di produzione, credenziali o chiavi.
+![Home reale di Universal PDF Sign 1.1.3: pulsanti Inizia a firmare e Verifica un PDF](docs/images/1.1.3/01-home.png)
 
-## Compilazione
-Il workflow GitHub Actions sul ramo universal-pdf-sign esegue test Windows e produce eseguibili Windows x64, installer Inno Setup e SHA256. Scaricare l'artifact dalla pagina Actions solo se il run è riuscito. In locale su Windows, Python 3.12 x64 e Inno Setup: eseguire build/Build-Windows.ps1.
+*Le immagini dell'applicazione sono catture reali della 1.1.3 prodotte da GitHub Actions in ambiente di prova, con dati dimostrativi. L'aspetto su Windows può differire per tema, font e risoluzione. Lo schema del Setup, esplicitamente indicato, è un'illustrazione della procedura e non una fotografia delle finestre di installazione.*
 
-## Utilizzo
-Registrare DLL da fonte ufficiale; selezionare il certificato di firma, uno o più PDF e il profilo. Controllare ciascun PDF prima di confermare. Non ripetere il PIN dopo un errore. Per B-T selezionare TSA HTTPS; per LT/LTA importare le ancore di fiducia appropriate e autorizzare il collegamento ai servizi di revoca. Le ancore manuali sono una scelta esplicita dell'utente, non una lista di fiducia qualificata.
+> **Prima di iniziare:** Universal PDF Sign è un'applicazione indipendente, non un gestore che rilascia certificati. Serve un certificato di firma valido e il relativo dispositivo o provider compatibile. L'applicazione e il Setup non sono firmati Authenticode; l'hardware fisico e la conformità eIDAS completa non sono ancora attestati. Provare prima con un documento di esempio e rispettare le regole del proprio ente.
 
-Fonti: https://pki.difesa.it/ — https://github.com/OpenSC/OpenSC — https://docs.pyhanko.eu/
+## Indice
 
-## Importazione automatica 0.3.0
-Al primo avvio, anche al termine del setup, ricerca le DLL note nelle directory Windows e nelle directory dei produttori rilevate dal registro disinstallazione HKLM. Verifica PE x64 e firma Authenticode; l'utente conferma in blocco i firmatari. Non copia DLL di sistema o dipendenze in directory arbitrarie. I moduli senza firma verificabile, anche in caso di rete assente, non vengono importati automaticamente. Registrazione manuale disponibile sotto responsabilità dell'utente. OpenSC 0.27.1 Light x64 è scaricabile e installabile con consenso dal programma, con SHA-256 ufficiale e firma Authenticode; non è incluso offline. CMD API e altri middleware proprietari non sono ridistribuiti; sono disponibili collegamenti ai siti ufficiali. La Difesa richiede autorizzazione amministrativa secondo le procedure dell'ente. Solo moduli x64 caricabili; x86 rilevati e segnalati. Nessun download o installazione silenziosi. Il riconoscimento del produttore per nome del file non attesta qualifica o compatibilità.
+- [1. Cosa occorre](#1-cosa-occorre)
+- [2. Installazione con Setup, passo per passo](#2-installazione-con-setup-passo-per-passo)
+- [3. Versione Portable senza installazione](#3-versione-portable-senza-installazione)
+- [4. Configurazione iniziale della smart card](#4-configurazione-iniziale-della-smart-card)
+- [5. Come firmare il primo PDF](#5-come-firmare-il-primo-pdf)
+- [6. Come verificare una firma](#6-come-verificare-una-firma)
+- [7. Risoluzione dei problemi](#7-risoluzione-dei-problemi)
+- [8. Aggiornamento, disinstallazione e recupero](#8-aggiornamento-disinstallazione-e-recupero)
+- [9. Funzioni avanzate](#9-funzioni-avanzate)
+- [10. Sicurezza, collaudo e sviluppo](#10-sicurezza-collaudo-e-sviluppo)
 
-## 0.4.0: pacchetti offline e riconoscimento automatico
-OpenSC MSI x64 e sorgenti inclusi con hash ufficiali; Yubico PIV MSI e sorgenti inclusi se la build verifica il firmatario, altrimenti escluso con avviso. Manifest dei pacchetti effettivamente inclusi in drivers/manifest.json. Installazione su richiesta con UI originale. PC/SC Windows rileva lettori e ATR senza PIN; la selezione del provider è basata sui certificati realmente enumerati e, dove disponibile, corrispondenza esatta del lettore. Non inferisce il gestore dall'ATR. Se più driver espongono lo stesso certificato, propone tutti e non tenta PIN alternativi. Rilevamento hotplug per carte PC/SC; altri token tramite Rileva certificati. Importazione pacchetti MSI/EXE locali firmati con consenso; nessuna redistribuzione di driver proprietari senza diritto verificato. Nota storica 0.4.0: solo x64 per firma. Nessun collaudo hardware o qualifica eIDAS. Per un aggiornamento non utilizzare un installer precedente.
+## 1. Cosa occorre
 
-## 0.5.0
-Worker nativo Python x86 con PyKCS11, separato dal motore PDF/validazione x64. La DLL x86 non è caricata nel processo x64. RSA/SHA256 e ECDSA/SHA256 per i moduli che espongono i meccanismi richiesti e i certificati prima del PIN; nessun fallback automatico. Selezione per certificato e architettura. OpenSC Full x86/x64 in aggiunta alle edizioni già incluse, soggetti a hash e firma del produttore. Pacchetti proprietari non ridistribuibili in assenza di licenza documentata; installazione dei pacchetti locali firmati già supportata. Un token software SoftHSM è utilizzato dal CI Linux per provare firma PDF, bridge e firme sequenziali; non sostituisce le prove sulle carte fisiche. Build Windows: eseguire Build-Bridge32.ps1 con Python 3.12 x86, poi Build-Windows.ps1 con Python 3.12 x64. Windows x64 richiesto. Resta prerelease non certificata.
+| Necessario | Spiegazione |
+| --- | --- |
+| PC Windows x64 | Il programma principale è a 64 bit. Comprende un worker separato per i middleware a 32 bit. |
+| Un PDF | Per la prima prova usa un documento non riservato. I PDF cifrati non sono supportati. |
+| Certificato e dispositivo di firma | Smart card con lettore, token USB oppure certificato nell'archivio personale Windows con provider compatibile. |
+| PIN, se richiesto | Il PIN è quello del dispositivo, non la password di Windows. |
+| Middleware del produttore | È il software che permette al computer di comunicare con la carta. Può essere già installato. |
 
-## 0.6.0
-Interfaccia organizzata in quattro passaggi; firma visibile: dopo Continua e firma, per ogni PDF selezionare la pagina, disegnare il rettangolo oppure usare In basso a destra, confermare. Anteprima PDFium locale, coordinate convertite da pixel a coordinate PDF, controllo SHA256 del PDF visualizzato; annullamento senza PIN. Firma invisibile non apre il selettore. ATe/CMD, Aruba, InfoCert, Poste, Namirial, InfoCamere, Actalis, Intesi Group e ogni altro gestore che esponga un certificato idoneo attraverso PKCS#11 x86/x64 compatibile sono candidati; non è garanzia di compatibilità con ogni modello. Per driver mancanti usare Dispositivi e driver > Driver mancanti / siti ufficiali o Installa pacchetto ufficiale locale. Non si redistribuiscono driver proprietari senza permesso documentato. OpenSC e Yubico sono inclusi solo dopo i controlli previsti. Le edizioni Full/Light alternative non vanno installate tutte insieme. La licenza del nuovo wrapper PyKCS11 e tutti gli obblighi transitori devono essere verificati prima dell'uso in produzione. Nessuna firma remota o qualifica eIDAS completa.
+Non serve installare Python, un server web, WordPress o un database. Per firma standard PAdES B-B e controllo tecnico offline non è necessaria Internet; per installare driver mancanti, consultare liste europee, revoche o richiedere marche temporali può essere necessaria la rete.
 
-## 0.7.0 — PDF multipagina
-La firma visibile è selezionata inizialmente (disattivabile). Dopo Continua e firma si apre l'anteprima locale per ogni documento. Prima/ultima pagina, precedente/successiva e numero di pagina con pulsante Vai consentono di raggiungere qualsiasi pagina. Disegnare il riquadro e confermare la pagina indicata. Cambiando pagina si annulla il riquadro precedente; la conferma è disabilitata finché il numero digitato non coincide con la pagina visualizzata. Il pulsante Adatta pagina ricalcola l'anteprima e azzera il riquadro. Il PIN viene richiesto dopo la conferma. Una sola firma grafica per operazione, non una firma su ogni pagina. CI prova due firme visibili sulle pagine 2 e 3 di un PDF di tre pagine e verifica le coordinate effettive. L'installer resta nelle Releases e in build; se superiore a 100 MiB il file in build è gestito da Git LFS (quota del repository applicabile). Non modificare la configurazione di fatturazione. Release sperimentale, nessuna garanzia di compatibilità hardware.
+## 2. Installazione con Setup, passo per passo
 
-## 0.8.0 — schermi piccoli
-Finestra iniziale limitata all'area utilizzabile dello schermo, senza il precedente minimo di 800×650. Scorrimento verticale a destra e orizzontale in basso per tutta la finestra principale, per l'anteprima di posizionamento e i dialoghi dei middleware. Rotella del mouse e Shift+rotella; i controlli testuali mantengono lo scorrimento nativo. Tabelle, lista PDF e report hanno barre dedicate. Il focus da tastiera porta in vista i controlli compatibili. Il motore di firma e la selezione multipagina non cambiano. Le prove GUI automatizzate verificano ridimensionamento e raggiungibilità del pulsante di firma, scorrimento e selezione nella finestra di anteprima; non equivalgono a collaudo di tutti i monitor/DPI o smart card reali.
+### Passo 1 — Scarica il programma
 
-## 0.9.0 — robustezza operativa
-Registro provider limitato e verificato; applicazione desktop a istanza singola; stato batch separato dalle operazioni in background; controllo di collisioni e destinazioni prima dell'avvio; preflight del documento, delle policy DocMDP e del certificato prima della richiesta PIN, ripetuto nella firma; nessun tentativo automatico. TSA HTTP e HTTPS con consenso esplicito, HTTP non cifrato; la validazione della risposta resta crittografica. Errori IPC redatti e timeout con tentativo di terminazione dei processi figli. La separazione dei processi non è un sandbox. Dipendenze esistenti mantenute. La verifica offline non attesta revoca o qualifica eIDAS. Per la produzione restano necessari test con hardware reale, firma dell'installer, audit di dipendenze e licenze, verifica di PAdES avanzati, CAPI/CNG e firma remota. Il progetto non contiene LDAP; nessuna modifica a IPTM principale. Il workflow pubblica il pacchetto sorgente senza i vecchi installer e carica preventivamente gli oggetti LFS esistenti.
+Apri la [pagina ufficiale della versione 1.1.3](https://github.com/Graycius/UniversalPDFSign/releases/tag/universal-pdf-sign-v1.1.3). Nella sezione **Assets** scegli **UniversalPDFSign-1.1.3-Setup.exe**.
 
-## 0.9.1 — rilevamento middleware e diagnostica
-Da Dispositivi e driver scegliere Importa tutti i driver oppure Cerca in cartella per una posizione personalizzata. La ricerca controlla System32/SysWOW64, HKLM/HKCU nelle due viste, InstallLocation/DisplayIcon, directory dei produttori e Program Files; verifica export PE PKCS#11 senza caricare codice. Ricerca limitata senza junction. Le DLL non verificabili non sono importate automaticamente. Registra DLL aggiorna subito i certificati. Il loader usa il percorso assoluto e directory di ricerca Windows limitate, senza fallback al PATH. Errori di dipendenza, architettura, inizializzazione, export e worker mancanti sono distinti. Setup e ZIP dalla stessa build; vedere AUDIT-0.9.1.md. Test reali con carte proprietarie e firma Authenticode dell'applicazione non eseguiti.
+[Download diretto Setup](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Setup.exe) · [File di controllo SHA-256](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Setup.exe.sha256)
 
-## 1.0.0 — consolidamento
-Firma attraverso PKCS#11 x86/x64 o archivio personale Windows (CAPI RSA e CNG RSA/ECDSA), con autenticazione gestita dal provider nativo. Nessuna esportazione della chiave. La presenza di un certificato Windows non dimostra che la carta sia collegata; il dispositivo viene verificato all'atto della firma. Selezione individuale dei middleware, verifica manuale Authenticode e hash, gestione elenco PDF, profili descritti, esportazione testuale dei rapporti e diagnostica, collegamento alle release precedenti. Il supporto nativo è sperimentale fino al collaudo con carte fisiche. Il programma non attesta qualifica eIDAS e non gestisce automaticamente la EU TSL; ancore esplicite restano necessarie. Non installa automaticamente aggiornamenti non firmati. Conservare la versione precedente per rollback. Vedere AUDIT-1.0.0.md.
+Non scaricare i file **Source code (zip)** o **Source code (tar.gz)** per installare il programma: sono destinati a chi sviluppa il software.
 
-Il ripristino del registro richiede conferma e riattiva soltanto i moduli della copia precedente con hash invariato. La ricerca in cartella è mirata, le risposte IPC sono limitate durante la lettura, e le informazioni su marca temporale e revoca vengono mostrate separatamente. La firma usa i dialoghi Windows se viene scelto un certificato nativo.
+### Passo 2 — Controlla il download
 
-## 1.0.1 — Trusted List UE, accessibilità e dipendenze
-La verifica UE è separata dalla verifica offline. In Verifica e fiducia scegliere Italia o ALL (UE/SEE), autorizzare la rete e aggiornare le liste; la verifica scarica automaticamente quelle necessarie, autentica la LOTL con le chiavi distribuite da pyHanko e, in caso di rotazione, i pivot a partire dall'ancora OJEU. Le liste nazionali sono validate con i certificati della LOTL autenticata e controllate per scadenza. Cache XML atomica (un'ora), firma ricontrollata a ogni uso; nessun trust automatico di liste non firmate. Rapporti AdES e copertura parziale espliciti; non attestano una firma qualificata né sostituiscono un validatore certificato. LT/LTA durante la firma continua a usare le ancore manuali. Fonti: https://eur-lex.europa.eu/eli/C/2026/1944/oj e https://docs.pyhanko.eu/en/v0.37.0/lib-guide/validation/qualified-validation.html.
-Per dipendenze proprietarie: Dispositivi e driver > Aggiungi cartella dipendenze DLL, selezionare il middleware, poi la sua cartella bin ufficiale; esaminare le firme, autorizzare gli hash. Nessuna modifica PATH. Le DLL cambiate o omonime bloccano il caricamento; rimuovere o riautorizzare dopo aggiornamenti ufficiali. UI riorganizzata per attività, scorciatoie Ctrl+1/2/3, Ctrl+O e F5. Audit UI Automation su Windows; collaudo umano con Narrator/NVDA non attestato.
+Il Setup ufficiale è accompagnato dal suo SHA-256. Chi desidera verificarlo può aprire PowerShell nella cartella del download ed eseguire:
 
-Scorciatoie aggiuntive: Ctrl+Shift+V verifica PDF, F1 guida tastiera, Alt+freccia per cambiare pagina nell'anteprima, Esc per annullare. Le liste scadute vengono ricaricate; se la verifica europea non è conclusiva resta disponibile il risultato tecnico locale. Il controllo di scadenza riguarda i dati XML autenticati. Consultare gli artefatti CI eu-trust-live e accessibility-uia per il collaudo effettivo.
+```powershell
+Get-FileHash .\UniversalPDFSign-1.1.3-Setup.exe -Algorithm SHA256
+```
 
-## 1.0.2 — interfaccia guidata
-Home con azioni Firma e Verifica; firma in tre passaggi, pulsanti Avanti attivi solo quando il passaggio è completo, impostazioni PAdES avanzate richiudibili, verifica europea/offline/manuale distinte, percorso guidato di riparazione dispositivo e guida tastiera. Il primo avvio rileva certificati Windows e driver già autorizzati senza popup di importazione; per cercare nuovi middleware aprire Dispositivi > Cerca middleware. Tema blu chiaro con font Segoe UI e opzione tema nativo; le viste hanno scorrimento indipendente e indicatore attività fisso. Motori di firma e fiducia invariati. Ctrl+0 Home, Ctrl+1 Firma, Ctrl+2 Verifica, Ctrl+3 Dispositivi, F1 Guida. Controllo offline forza assenza di rete e ancore manuali. Dopo firma è possibile aprire la cartella di destinazione. Test UI reali in display virtuale; UI Automation Windows diagnostica, non attestazione Narrator/NVDA.
+Confronta il valore con il contenuto del file `.sha256` pubblicato nella stessa release. Se i valori non coincidono, non eseguire il file. Il checksum controlla l'integrità rispetto alla release, ma non sostituisce una firma digitale del produttore.
 
-La Home passa da due riquadri a una colonna su finestre strette; le azioni secondarie vanno a capo e Indietro/Avanti restano fissi sotto il wizard. Windows High Contrast viene rilevato al primo avvio. Il workflow tenta di produrre screenshot reali su display virtuale con dati dimostrativi (`actual-ui-screenshots-1.0.2`).
-## 1.0.3 — ripristino servizio Smart Card
-L'errore PC/SC 0x8010001D/1E viene tradotto nella Home. Premere Ripristina servizio Smart Card: il programma controlla SCardSvr, chiede conferma e usa l'elevazione Windows solo per avviare il servizio. Se disabilitato, chiede esplicitamente di ripristinare l'avvio manuale; nessuna modifica automatica ai criteri o ad altri servizi. Dopo l'avvio ripete il rilevamento. Se manca il lettore, controllare USB/carta; l'assenza del lettore non attiva la riparazione del servizio. Codice tecnico in diagnostica. Su PC gestiti rivolgersi all'amministratore. Test automatici non equivalgono a prova del ripristino su PC reale.
-## 1.0.4 — pannelli avanzati e correzione build Windows
-I tre pulsanti Mostra/Nascondi aprono i contenuti effettivi: firma (profilo, TSA, PIN, fiducia e ripristino standard), verifica (territorio, liste, ancore e rete), dispositivi (DLL, dipendenze, recupero, diagnostica). La sezione fiducia si apre anche dal wizard di firma e compare sopra il rapporto. Invio/Spazio e frecce destra/sinistra, focus e scorrimento. Le opzioni restano impostate quando il pannello si chiude. Includono riepilogo ancore/rete e percorsi dipendenze registrati. Corretto test cache con tolleranza di 2 secondi per la precisione temporale Windows; la scadenza XML autenticata resta invariata. Conservato il ripristino SCardSvr esplicito; non dichiarato riuscito se PC/SC continua a non rispondere.
-## 1.0.5 — middleware non firmati
-Dispositivi > Cerca middleware: vengono mostrate DLL firmate, senza firma o con firma non verificabile. Le ultime due categorie richiedono consenso individuale, verifica indipendente della provenienza e controllo statico dell'export PKCS#11, architettura, hash e stato Authenticode prima della registrazione. Firma alterata o esplicitamente non attendibile: bloccata. Non si presume che un nome noto garantisca autenticità. Nessuna autorizzazione automatica dei non firmati, nessuna modifica alle protezioni Windows. La scansione prova solo i moduli autorizzati nei worker. Cartelle protette non pertinenti ignorate nella ricerca generale; ricerca mirata invariata. Corretto test UI 1.0.4 che chiudeva due volte Tk.
-## 1.1.0 — consolidamento operativo
-Scansione con budget complessivo di 100 secondi, timeout per provider di 18 secondi (oltre eventuale arresto processo), annullamento fra provider, risultati parziali espliciti e diagnostica per DLL. Conservazione selezione esatta se ancora presente. Home con azione suggerita, ricerca middleware nel wizard. Nomi alternativi per collisioni senza sovrascrittura; conferma destinazione. Registro atomico dell'ultimo lotto, senza PIN, con esiti incerti bloccanti prima di un nuovo lotto e verifica manuale esplicita. Preferenze non sensibili (visibilità, territorio, tema), nessun consenso rete persistito. Profili con TSA richiedono ancore e rete e marca attendibile prima della pubblicazione; B-B invariato. Test callback Tkinter bloccanti. Non è ripresa automatica, né aggiornamento autenticato. Per problemi di firma aprire Ultimo lotto e controllare il PDF presente prima di riprovare.
-## 1.1.1 — anteprima e certificati protetti
-Zoom 50–400% rispetto alla pagina adattata, scorrimento indipendente, limiti pixel e coordinate corrette anche a pagina ingrandita. Cambiare zoom azzera il riquadro per evitare posizioni involontarie. Firma > Accedi ai certificati protetti: rilevare prima il token, scegliere uno solo, confermare ed effettuare un login, anche tramite lettore protetto se disponibile. Nessun PIN persistito; alla firma è richiesto un nuovo login e il certificato/chiave vengono confrontati prima di firmare. Non tutti i middleware supportano la lettura post-login. Protezione DLL: file principale e dipendenze esplicitamente autorizzate bloccati contro scrittura/cancellazione per la durata del worker, recheck hash, ricerca limitata a System32 e directory autorizzate/modulo; non è una sandbox, le DLL native possono effettuare caricamenti propri. Verifica UE integra AdES LTA e prove di esistenza, marche archivistiche e validazione delle marche documentali; esito non conclusivo in assenza di prove, copertura o tempo disponibile. Non usa la data dichiarata dal firmatario come prova. La qualifica eIDAS e la conformità completa non sono attestate.
+### Passo 3 — Avvia il Setup
 
-## 1.1.2 — distribuzione compatta
-Autore Vito Strano in Guida, README, proprietà EXE e Setup. Compressione senza perdita: Inno Setup LZMA2/ultra solid, ZIP Deflate 9, UPX esplicitamente disabilitato. I driver e le librerie non vengono ricompressi internamente. La distribuzione compatta include OpenSC Light x64 ufficiale e relativo sorgente verificato; le varianti Full/x86 e Yubico restano opzionali: scaricare dal produttore tramite Dispositivi, oppure compilare con `build/Build-Windows.ps1 -FullDrivers`. Questa scelta riduce i pacchetti ridondanti ma può richiedere un download separato su postazioni offline. Restano entrambi i worker e le licenze/sorgenti di terzi. Build pulita, verifica SHA-256 di tutti i file nello ZIP e rapporto dimensioni rispetto alla release 1.1.1. Nessuna percentuale di risparmio è attestata prima della CI Windows. I binari generati sono distribuiti tramite Releases, non duplicati nel ramo main.
+1. Apri **Esplora file → Download** e fai doppio clic su `UniversalPDFSign-1.1.3-Setup.exe`.
+2. Segui le schermate di installazione in italiano. Quando viene proposta la cartella, puoi lasciare quella predefinita.
+3. Prosegui con **Avanti** dove disponibile, poi **Installa**.
+4. A installazione conclusa, lascia selezionata **Avvia Universal PDF Sign**, se desideri aprirlo subito, e premi **Fine**.
 
-## 1.1.3 — distribuzione completa predefinita
-La build Windows e la CI pubblicano la distribuzione completa: OpenSC 0.27.1 Full e Light x86/x64, Yubico PIV Tool 2.7.3 x86/x64, sorgenti e avvisi di licenza. Gli MSI sono originali, non modificati, controllati via Authenticode e SHA-256; per OpenSC gli hash sono fissati agli asset ufficiali, per Yubico registrati dopo la verifica del firmatario. La build completa si interrompe se manca un pacchetto o non supera i controlli. Installare solo il middleware adatto, dalla sezione Dispositivi / Pacchetti inclusi. Nessun driver viene installato automaticamente; i middleware proprietari restano esterni. Compressione LZMA2/ultra e ZIP Deflate 9, UPX disattivato. La variante compatta rimane compilabile con `-FullDrivers:$false`; non viene pubblicata come release completa. Il report riporta profilo, sei MSI e dimensioni effettive. La 1.1.2 compatta rimane disponibile per rollback. Autore Vito Strano.
+![Schema illustrativo: download Setup, avvio, scelta destinazione, installazione, apertura del programma](docs/images/setup-flow.svg)
+
+*Schema illustrativo della sequenza; non è uno screenshot del Setup. Le pagine effettivamente mostrate possono dipendere da un'installazione precedente.*
+
+**Se Windows mostra un avviso di sicurezza:** non disattivare SmartScreen, Defender, antivirus o criteri aziendali. Il Setup non ha ancora una firma Authenticode del prodotto. Controlla provenienza, checksum e autorizzazione del tuo amministratore, se necessario.
+
+La cartella predefinita è `%LOCALAPPDATA%\Programs\UniversalPDFSign`. L'installazione principale è per utente corrente e non richiede normalmente privilegi amministrativi. L'installazione del middleware del produttore può invece richiederli.
+
+### Passo 4 — Apri il programma
+
+Dal menu Start cerca **Universal PDF Sign**. La Home ti permette di scegliere **Inizia a firmare** oppure **Verifica un PDF**. Puoi anche fare clic con il tasto destro su un PDF in Esplora file e scegliere **Firma con Universal PDF Sign**; in Windows con menu compatto potresti dover aprire le opzioni aggiuntive.
+
+Se il contatore dei certificati è zero, non è un errore dell'installazione: collega il dispositivo e segui il capitolo 4.
+
+## 3. Versione Portable senza installazione
+
+1. Scarica [UniversalPDFSign-1.1.3-Portable.zip](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Portable.zip).
+2. Se vuoi controllare l'integrità, confronta il suo SHA-256 con [il checksum pubblicato](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Portable.zip.sha256).
+3. Fai clic destro sullo ZIP e scegli **Estrai tutto**. Non avviare gli EXE direttamente dall'archivio.
+4. Apri la cartella estratta e fai doppio clic su **Avvia.cmd**. Puoi anche avviare `UniversalPDFSign\UniversalPDFSign.exe`.
+
+Conserva tutte le cartelle estratte insieme, soprattutto i due worker. Anche la versione Portable memorizza le proprie preferenze e il registro middleware nel profilo utente Windows: non è una modalità che elimina ogni traccia locale. Il middleware del dispositivo deve comunque essere installato quando necessario.
+
+## 4. Configurazione iniziale della smart card
+
+![Dispositivi e assistenza: rilevamento, ricerca del software e installazione dei pacchetti](docs/images/1.1.3/06-dispositivi.png)
+
+### Se il driver è già installato
+
+1. Collega il lettore USB, inserisci la smart card oppure collega il token.
+2. Apri **Dispositivi**.
+3. Premi **Rileva certificati**.
+4. Se non appare alcun certificato, premi **Cerca middleware**.
+5. Seleziona soltanto il driver del tuo dispositivo e autorizzalo dopo aver verificato la sua provenienza.
+6. Ripeti **Rileva certificati**.
+
+Il programma può rilevare certificati sia nell'archivio personale Windows (CAPI/CNG) sia tramite PKCS#11. Il nome di un certificato Windows può comparire anche quando la carta non è collegata: il dispositivo viene controllato al momento della firma.
+
+### Se il driver manca: installazione offline
+
+Nella Full Edition 1.1.3 sono inclusi gli installer originali seguenti, con i relativi sorgenti e avvisi di licenza:
+
+| Middleware | 32 bit | 64 bit |
+| --- | --- | --- |
+| OpenSC 0.27.1 Full | Incluso | Incluso |
+| OpenSC 0.27.1 Light | Incluso | Incluso |
+| Yubico PIV Tool 2.7.3 | Incluso | Incluso |
+
+1. Apri **Dispositivi → Pacchetti inclusi offline**.
+2. Scegli il pacchetto adatto al dispositivo. Se il produttore richiede un middleware specifico, usa quello.
+3. Controlla il firmatario, il percorso e il checksum visualizzati; conferma soltanto il pacchetto che intendi installare.
+4. Completa l'installer ufficiale del produttore. Se viene richiesto un riavvio, eseguilo.
+5. Riapri Universal PDF Sign e scegli **Cerca middleware** o **Rileva certificati**.
+
+Non è necessario installare tutte le varianti Full e Light, né installare contemporaneamente tutti gli MSI. La Full Edition li mette a disposizione, non li installa automaticamente. Consultare il produttore per la scelta dell'architettura.
+
+### Carte ATe/CMD, Aruba, InfoCert, Namirial e altri dispositivi
+
+I middleware proprietari non sono ridistribuiti. Se già presenti possono essere rilevati; in caso contrario usa **Siti ufficiali dei produttori** oppure **Installer locale** con un pacchetto ufficiale firmato già in tuo possesso. Per carte ATe/CMD rispetta le procedure dell'amministratore del sistema e dell'ente.
+
+Se compare **Senza firma digitale** o **Firma non verificabile**, la DLL non è necessariamente inutilizzabile. Universal PDF Sign consente l'autorizzazione individuale dopo il controllo della provenienza, dell'architettura, delle esportazioni PKCS#11 e dello SHA-256. Non autorizzare DLL sconosciute. Una firma alterata o esplicitamente non attendibile viene bloccata.
+
+### Se i certificati sono protetti dal PIN
+
+Dopo la ricerca del token, usa **Accedi ai certificati protetti**. Seleziona il dispositivo corretto, conferma e inserisci il PIN una sola volta, oppure usa il lettore con PIN protetto se disponibile. Questa operazione legge i certificati, non firma documenti. Alla firma verrà richiesta una nuova autenticazione. Il PIN non viene salvato. Se il token segnala PIN bloccato o ultimo tentativo, non procedere alla cieca.
+
+## 5. Come firmare il primo PDF
+
+Per la prima prova utilizza il profilo predefinito **PAdES B-B** (firma digitale PDF standard, senza marca temporale).
+
+### Passo 1 — Scegli il documento
+
+1. Nella Home premi **Inizia a firmare**.
+2. Premi **Aggiungi documenti PDF…** e seleziona il file.
+3. Controlla l'elenco. Puoi aprire il PDF, rimuoverlo oppure aggiungerne altri.
+4. Premi **Avanti: certificato**.
+
+![Firma, primo passaggio: selezione dei documenti](docs/images/1.1.3/02-documenti.png)
+
+### Passo 2 — Scegli chi deve firmare
+
+1. Seleziona il certificato che corrisponde al tuo nominativo e al dispositivo desiderato. Controlla anche scadenza e produttore.
+2. Se non trovi il certificato, usa **Rileva certificati**, **Cerca middleware** o **Accedi ai certificati protetti**.
+3. Premi **Avanti: conferma**.
+
+![Firma, secondo passaggio: certificato di esempio selezionato](docs/images/1.1.3/03-certificato.png)
+
+*Il nominativo mostrato nell'immagine è fittizio. Non è un certificato realmente utilizzabile.*
+
+### Passo 3 — Controlla le opzioni
+
+Lascia **Mostra la firma sul PDF** selezionato se desideri un riquadro visibile nel documento. Togli la spunta per una firma invisibile. Entrambe sono firme digitali incorporate nel PDF; l'immagine del riquadro non costituisce da sola una firma digitale.
+
+Per una firma standard non serve aprire **Mostra opzioni di firma avanzate +**. Premi **Continua e firma…**.
+
+![Firma, terzo passaggio: riepilogo e conferma](docs/images/1.1.3/04-conferma.png)
+
+### Passo 4 — Indica dove salvare
+
+Scegli una cartella per i PDF firmati e conferma la destinazione. Gli originali rimangono intatti. Il programma genera un nome con suffisso `_firmato.pdf` e, in caso di collisione, cerca un nome alternativo. Non sovrascrive i file già esistenti.
+
+### Passo 5 — Posiziona la firma visibile (se attiva)
+
+Nella finestra **Posizione della firma** seleziona la pagina con **Prima**, **Precedente**, **Successiva**, **Ultima** oppure immetti il numero e premi **Vai**.
+
+![Schema del posizionamento firma: pagina, riquadro e zoom](docs/images/preview-flow.svg)
+
+*Schema illustrativo, non screenshot del selettore.*
+
+Trascina un rettangolo nel punto desiderato oppure usa i pulsanti **In basso a destra**, **In basso a sinistra**, **In alto a destra** o **In alto a sinistra**. Puoi ingrandire la pagina con **Zoom +**, **Zoom −**, **200%**, **400%** e usare le barre di scorrimento. Il cambio di pagina o zoom annulla il riquadro precedente: disegnalo nuovamente. Premi **Conferma posizione**.
+
+### Passo 6 — Conferma e inserisci il PIN
+
+Leggi la finestra **Conferma firma**: documento originale, destinazione, certificato, profilo e posizione. Conferma solo se sono corretti. Inserisci il PIN se richiesto (per CAPI/CNG il provider può mostrare la propria finestra). Non ripetere automaticamente un PIN errato.
+
+Al termine, il programma mostra quanti PDF sono stati salvati e propone di aprire la cartella. Per più documenti la conferma e l'autenticazione possono essere richieste per ogni file. Prima di inviare il documento, esegui il controllo del capitolo successivo.
+
+## 6. Come verificare una firma
+
+![Verifica PDF: modalità europea e storica, offline e manuale](docs/images/1.1.3/05-verifica.png)
+
+1. Apri **Verifica** dalla Home o dalla scheda dedicata.
+2. Scegli il tipo di controllo.
+3. Premi **Scegli PDF da verificare…**, seleziona il PDF firmato e, se necessario, autorizza la rete.
+4. Leggi il riepilogo e il rapporto.
+5. Usa **Esporta rapporto** per salvare il risultato in un file di testo.
+
+| Modalità | Quando usarla |
+| --- | --- |
+| Verifica europea e storica | Quando è disponibile Internet e vuoi consultare liste ufficiali e servizi di revoca. |
+| Controllo tecnico offline | Quando non puoi collegarti a Internet; verifica l'integrità crittografica, non attesta necessariamente la fiducia o la revoca. |
+| Fiducia manuale | Solo quando conosci e hai importato le ancore di fiducia appropriate. |
+
+**Come leggere il risultato:** integrità e firma crittografica sono distinte dalla fiducia nel certificato, dalla revoca, dalla marca temporale e dalla qualificazione eIDAS. Un esito non conclusivo non equivale automaticamente a una firma falsa o revocata. La data dichiarata dal firmatario non è da sola una prova temporale attendibile. La validazione storica usa le evidenze disponibili, ma non costituisce un rapporto qualificato.
+
+Per aggiornare le liste, apri **Mostra impostazioni di fiducia e liste europee +**, seleziona **IT** (Italia) oppure **ALL** (UE/SEE) e premi **Aggiorna liste UE**. Se il programma segnala liste mancanti o errori, la copertura può essere parziale.
+
+## 7. Risoluzione dei problemi
+
+| Problema | Cosa fare, in ordine |
+| --- | --- |
+| Zero certificati | Collega carta/lettore, premi **Rileva certificati**, poi **Cerca middleware**. Se necessario installa il driver ufficiale e usa **Accedi ai certificati protetti**. |
+| PC/SC 0x8010001D o 0x8010001E | Usa **Ripristina servizio Smart Card** se disponibile. Conferma l'avvio del servizio Windows; su computer gestiti chiedi all'amministratore. |
+| Lettore non trovato | Controlla il collegamento USB, il lettore e il driver. Non reinstallare tutto automaticamente. |
+| DLL senza firma o firma non verificabile | Verifica che provenga dal produttore ufficiale, poi autorizzala individualmente. |
+| Firma DLL alterata o non attendibile | Non autorizzare. Ripristina il middleware ufficiale. |
+| Cartella protetta non leggibile | È possibile che Windows protegga quella cartella. Non modificarne permessi o protezioni; cerca il middleware nella sua cartella ufficiale. |
+| DLL caricata, ma nessun certificato | Controlla carta e software del produttore; prova l'accesso esplicito ai certificati protetti. |
+| PIN errato o bloccato | Interrompi; consulta il gestore del dispositivo. Non tentare PIN a ripetizione. |
+| Ricerca lenta | Usa **Ferma ricerca**; l'arresto avviene fra un provider e l'altro. I risultati possono essere parziali. |
+| Pulsante Avanti disattivato | Seleziona almeno un PDF o un certificato, a seconda del passaggio. Attendi la conclusione delle operazioni in corso. |
+| Non vedi le impostazioni avanzate | Premi **Mostra … +** e scorri verso il basso. **Nascondi … −** le richiude senza cancellare le impostazioni. |
+| Firma interrotta o timeout | Apri **Ultimo lotto / recupero esiti**. Verifica gli eventuali PDF presenti prima di autorizzare un nuovo lotto. |
+| Rapporto non conclusivo | Leggi le cause nel rapporto; verifica disponibilità delle liste, della rete, delle ancore e delle evidenze temporali. |
+
+Per problemi tecnici apri **Dispositivi → Mostra configurazione tecnica e diagnostica + → Esporta diagnostica**. Prima di condividere il file controlla che non contenga informazioni personali, percorsi riservati o dettagli interni dell'ente. Non inviare PIN, chiavi o documenti riservati.
+
+## 8. Aggiornamento, disinstallazione e recupero
+
+Per aggiornare, chiudi il programma e scarica il nuovo Setup dal [repository ufficiale](https://github.com/Graycius/UniversalPDFSign/releases). Conserva una copia dei documenti originali e firmati e, se opportuno, delle impostazioni in `%LOCALAPPDATA%\UniversalPDFSign`. Non sovrascrivere una versione Portable in uso: estrai quella nuova in una cartella separata. Non è presente un aggiornamento automatico autenticato o un rollback automatico dei binari.
+
+Per disinstallare la versione Setup usa **Impostazioni Windows → App → App installate → Universal PDF Sign → Disinstalla**. I middleware dei produttori sono prodotti separati. La disinstallazione non è una procedura di cancellazione dei documenti; conserva comunque i tuoi backup. Per la Portable chiudi l'applicazione e rimuovi la cartella estratta solo dopo aver salvato i documenti.
+
+La Home dispone di **Ultimo lotto / recupero esiti**. Un file presente con stato incerto non è automaticamente una firma valida: aprilo e verificalo. Solo dopo aver controllato gli esiti usa **Ho controllato gli esiti incerti**; il programma non ritenta automaticamente una firma. Le preferenze, il registro dei middleware e il riepilogo del lotto sono locali al profilo utente, senza PIN persistito.
+
+## 9. Funzioni avanzate
+
+Apri le opzioni avanzate soltanto se servono per un'esigenza precisa.
+
+| Profilo di firma | Descrizione |
+| --- | --- |
+| B-B | Firma PDF standard senza marca temporale; scelta iniziale. |
+| B-T | Firma con marca temporale; serve un servizio TSA attendibile. |
+| B-LT | Aggiunge evidenze per la validazione a lungo termine; richiede configurazione appropriata. |
+| B-LTA | Estende le evidenze con marche archivistiche; funzionalità sperimentale, da collaudare per il caso d'uso. |
+
+Per un profilo con marca temporale, imposta l'indirizzo TSA previsto dall'ente, importa le ancore PEM/DER appropriate in **Configura fiducia LT/LTA** e autorizza la rete per revoca e validazione manuale. Non usare servizi o certificati di fiducia casuali. Il programma chiede consenso per la richiesta di marca temporale, che invia l'impronta, non il documento. Se non ti serve, scegli **Ripristina firma standard**.
+
+Per una DLL non trovata automaticamente: **Dispositivi → Cerca in una cartella**, oppure nel pannello tecnico **Registra DLL**. Se il produttore usa cartelle aggiuntive, scegli **Aggiungi cartella dipendenze** e autorizza solo le librerie ufficiali. Il registro conserva gli hash; dopo un aggiornamento del driver può essere necessaria una nuova autorizzazione. Non modificare PATH, DLL di sistema o protezioni Windows.
+
+![Guida interna con indicazioni e scorciatoie da tastiera](docs/images/1.1.3/07-guida.png)
+
+La scheda **Guida** include l'opzione tema nativo per l'accessibilità. Puoi usare Tab/Maiusc+Tab, Ctrl+0 (Home), Ctrl+1 (Firma), Ctrl+2 (Verifica), Ctrl+3 (Dispositivi), Ctrl+O (aggiungi PDF), Ctrl+Maiusc+V (verifica), F5 (rileva) e F1 (Guida).
+
+## 10. Sicurezza, collaudo e sviluppo
+
+La firma usa PKCS#11 x86/x64 o CAPI/CNG; la chiave privata rimane nel dispositivo/provider. I worker separati limitano l'impatto di errori nativi, ma non sono una sandbox completa. Le DLL autorizzate e le dipendenze inventariate vengono controllate e bloccate contro modifiche durante l'uso. La verifica UE usa liste autenticate e prove di esistenza per la valutazione storica; la fiducia resta non conclusiva quando mancano evidenze sufficienti.
+
+La 1.1.3 usa compressione lossless LZMA2/ultra per il Setup e ZIP Deflate 9 per il Portable, senza UPX né riscrittura dei binari dei produttori. I pacchetti della release vengono verificati con manifest e checksum. Il [rapporto dimensioni](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/package-size-report.json) e il [manifest dei middleware](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/manifest.json) sono pubblici.
+
+**Collaudo automatico:** [GitHub Actions 1.1.3](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640) completato con successo, inclusi test di integrazione SoftHSM, worker x86/x64, CAPI/CNG e verifica ZIP. I controlli online delle liste e UI Automation sono diagnostici e non bloccanti. Non equivalgono a collaudo con carte fisiche, certificazione eIDAS o test umano di accessibilità.
+
+[Schermate originali della build (artifact ZIP)](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640/artifacts/16991700352) · [Audit 1.1.3](AUDIT-1.1.3.md) · [Autore](AUTHORS.md)
+
+<details>
+<summary>Compilazione per sviluppatori (non necessaria per usare il programma)</summary>
+
+Servono Windows x64, Python 3.12 x86 e x64, Inno Setup 6 e accesso alle fonti delle dipendenze. In un terminale PowerShell aperto nella cartella del repository, con Python x86 selezionato, eseguire:
+
+```powershell
+.\build\Build-Bridge32.ps1
+```
+
+Passare poi a Python x64 e compilare la Full Edition:
+
+```powershell
+.\build\Build-Windows.ps1 -FullDrivers
+python build/package_portable.py --require-full
+```
+
+La build completa è predefinita. Il profilo compatto è disponibile con `-FullDrivers:$false`; la pubblicazione ufficiale richiede tutti i sei MSI. I binari generati sono in `dist`; le release non duplicano gli installer nel ramo main.
+
+</details>
+
+## Progetto e riferimenti
+
+**Vito Strano — Universal PDF Sign.** Repository ufficiale: [Graycius/UniversalPDFSign](https://github.com/Graycius/UniversalPDFSign). Per segnalare problemi usa [Issues](https://github.com/Graycius/UniversalPDFSign/issues), evitando dati personali e PIN.
+
+- [Cronologia tecnica e versioni precedenti del README](docs/archive/CHANGELOG-1.1.3.md)
+- [Stato migrazione da IPTM](MIGRATION.md) e [release storiche su IPTM](https://github.com/Graycius/IPTM/releases?q=universal-pdf-sign)
+- [OpenSC](https://github.com/OpenSC/OpenSC), [Yubico PIV Tool](https://developers.yubico.com/yubico-piv-tool/), [pyHanko](https://docs.pyhanko.eu/), [PKI Difesa](https://pki.difesa.it/).
+- [Licenze e avvisi dei componenti terzi](build/DRIVER-LICENSES.txt). Le attribuzioni e licenze originali dei componenti di terzi restano valide.
+
