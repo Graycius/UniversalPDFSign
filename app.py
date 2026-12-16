@@ -8,9 +8,10 @@ import preview as pv
 from scroll_ui import ScrollArea,fit_window,with_scroll
 import webbrowser
 import runtime_guard as rg
-def worker(req):
+import operation_flow as flow
+def worker(req,timeout=None):
     cmd=[str(Path(sys.executable).parent.parent/'UniversalMiddleware'/'UniversalMiddleware.exe')] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('worker.py'))]
-    return rg.request(cmd,req,timeout=720 if req.get('command') in ('eu_sync','eu_verify') else 240)
+    return rg.request(cmd,req,timeout=timeout if timeout is not None else (720 if req.get('command') in ('eu_sync','eu_verify') else 240))
 class App:
     def __init__(self,root):
         self.root=root; root.title('Universal PDF Sign '+mw.VERSION); fit_window(root,1100,800)
@@ -21,16 +22,43 @@ class App:
         self.version=mw.VERSION
         self.profile=tk.StringVar(value='B-B'); self.tsa=tk.StringVar(); self.online=tk.BooleanVar(); self.protected=tk.BooleanVar(); self.visible=tk.BooleanVar(value=True)
         self.step=0
+        self.closing=False; self.scan_active=False; self.scan_cancel=threading.Event(); self.scan_progress=queue.Queue(); self.scan_records=[]
+        self.ledger=flow.Ledger(mw.BASE/'last-batch.json'); self.pref_path=mw.BASE/'preferences.json'
+        pref=flow.read_preferences(self.pref_path); self.visible.set(pref['visible']); self.eu_scope.set(pref['scope'])
+        self.recommendation=tk.StringVar(value='Collega il dispositivo e rileva i certificati.')
         self.sign_trust_summary=tk.StringVar(value='Nessuna ancora manuale; rete non autorizzata.')
         self.driver_summary=tk.StringVar(value='Registro middleware non ancora letto.')
         self.online.trace_add('write',lambda *_:self.update_trust_summary())
         import ui_shell
         ui_shell.build(self,root)
+        if pref['native']: self.native_theme.set(True); self.switch_theme()
+        for var in (self.visible,self.eu_scope,self.native_theme): var.trace_add('write',lambda *_:self.save_preferences())
         self.poll_timer=root.after(100,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); self.refresh()
         if len(sys.argv)>1 and Path(sys.argv[1]).is_file() and Path(sys.argv[1]).suffix.lower()=='.pdf':
             self.set_files([sys.argv[1]]); self.navigate('sign')
         self.scan_timer=root.after(350,self.scan)
         self.card_timer=root.after(1000,self.watch_cards)
+    def save_preferences(self):
+        try: flow.atomic_json(self.pref_path,{'visible':self.visible.get(),'scope':self.eu_scope.get(),'native':self.native_theme.get()})
+        except OSError: self.status.set('Preferenze non salvate.')
+    def show_last_batch(self):
+        try: report=self.ledger.report()
+        except (OSError,ValueError,KeyError,TypeError) as e:
+            messagebox.showerror('Ultimo lotto','Registro non leggibile: '+str(e),parent=self.root); return
+        d=tk.Toplevel(self.root); d.title('Risultato ultimo lotto'); fit_window(d,820,490); d.transient(self.root); d.grab_set()
+        area=ScrollArea(d,padding=12); area.pack(fill='both',expand=True)
+        frame,log=with_scroll(area.content,tk.Text,wrap='word',height=14,width=60); frame.pack(fill='both',expand=True); self.write(log,report)
+        ttk.Button(area.content,text='Esporta riepilogo',command=lambda:self.export_text(report,'Esporta lotto')).pack(anchor='w',pady=4)
+        def acknowledge():
+            if messagebox.askyesno('Esito incerto','Confermi di aver controllato manualmente i file e di non ripetere automaticamente le firme?',parent=d,default='no'):
+                try: self.ledger.acknowledge()
+                except OSError as e: messagebox.showerror('Ultimo lotto',str(e),parent=d); return
+                d.destroy()
+        ttk.Button(area.content,text='Ho controllato gli esiti incerti',command=acknowledge).pack(anchor='w',pady=4)
+        ttk.Button(area.content,text='Chiudi',command=d.destroy).pack(anchor='w',pady=4)
+    def cancel_scan(self):
+        if self.scan_active:
+            self.scan_cancel.set(); self.status.set('Interruzione richiesta; attendo la fine del controllo corrente…'); self.update_ui()
     def navigate(self,page):
         self.tabs.select(self.pages[page][0])
         scroll=self.pages[page][1]
@@ -69,6 +97,8 @@ class App:
             self.cert_summary.set('Selezionato: '+name+' | '+chosen['provider']+' | scadenza '+c['expires'][:10])
         else: self.cert_summary.set('Nessun certificato selezionato. Collega il dispositivo e premi Rileva certificati.')
         self.review_summary.set(f'Documenti: {len(self.files)}\n'+self.cert_summary.get()+'\nProfilo: '+self.profile.get()+' | Firma '+('visibile' if self.visible.get() else 'invisibile'))
+        self.recommendation.set('Ripristina il servizio Smart Card.' if self.service_action else ('Certificati disponibili: puoi firmare.' if self.rows else 'Nessun certificato: collega il dispositivo, poi cerca i middleware.'))
+        for cancel in getattr(self,'cancel_buttons',[]): cancel.configure(state='normal' if self.scan_active and not self.scan_cancel.is_set() else 'disabled')
         for repair in getattr(self,'repair_buttons',[]):
             repair.configure(state='normal' if self.service_action and not self.busy and not self.batch_active else 'disabled')
         if hasattr(self,'next_button'):
@@ -110,6 +140,7 @@ class App:
         self.write(self.log,s+'\n\n'+self.last_inventory+'\n\n'+extra)
     def close(self):
         if self.busy or self.batch_active: messagebox.showwarning('Operazione in corso','Attendere il termine dell’operazione.'); return
+        self.closing=True
         for name in ('poll_timer','scan_timer','card_timer'):
             timer=getattr(self,name,None)
             if timer:
@@ -120,7 +151,11 @@ class App:
         for b in self.buttons: b.configure(state='disabled' if self.busy or self.batch_active else 'normal')
         self.update_ui()
     def finish_batch(self,summary):
-        self.batch_active=False; self.set_buttons(); self.status.set(summary)
+        self.batch_active=False
+        try: self.ledger.stop()
+        except OSError: summary+=' | Registro esiti non salvato: controlla la destinazione.'
+        self.ledger.data=None
+        self.set_buttons(); self.status.set(summary)
     def run(self,fn,done):
         if self.busy: return
         self.busy=True
@@ -131,6 +166,12 @@ class App:
             except Exception as e: self.q.put((done,None,str(e)))
         threading.Thread(target=task,daemon=True).start()
     def poll(self):
+        if self.closing: return
+        try:
+            while True:
+                msg=self.scan_progress.get_nowait()
+                if not self.scan_cancel.is_set(): self.status.set(msg)
+        except queue.Empty: pass
         try: done,r,e=self.q.get_nowait()
         except queue.Empty: pass
         else:
@@ -139,8 +180,9 @@ class App:
             self.set_buttons()
             self.status.set('Pronto' if not e else 'Operazione non riuscita')
             if e:
+                self.scan_active=False; self.update_ui()
                 if self.verify_summary.get()=='Verifica in corso…': self.verify_summary.set('Verifica non conclusa. Riprova o usa il controllo offline.')
-                if self.batch_active: self.finish_batch('Firma interrotta; i PDF già completati sono conservati.')
+                if self.batch_active: self.finish_batch('Firma interrotta. Controlla Ultimo lotto: eventuali esiti incerti non vengono ripetuti.')
                 messagebox.showerror('Universal PDF Sign',e,parent=self.root)
             else:
                 try: done(r)
@@ -271,7 +313,6 @@ class App:
         self.service_action=inv.get('state')=='service'
         self.update_ui()
         if changed and not self.busy and not self.batch_active and self.root.grab_current() is None:
-            self.clear()
             self.scan()
     def repair_smartcard(self):
         if self.busy or self.batch_active: return
@@ -365,36 +406,35 @@ class App:
         self.rows=[]; self.tree.delete(*self.tree.get_children()); self.update_ui()
     def scan(self):
         if self.busy or self.batch_active: return
+        selected=self.tree.selection(); previous=None
+        if selected:
+            try:
+                old=self.rows[int(selected[0])]; previous=(old['module'],old['cert'].get('fingerprint'),old['token'])
+            except (ValueError,IndexError,KeyError): pass
         self.clear()
+        self.scan_cancel.clear(); self.scan_active=True
         def task():
-            rows=[]; notes=[]
-            if os.name=='nt':
-                try: rows.extend(worker({'command':'scan_windows'}))
-                except Exception as e: notes.append('Windows CAPI/CNG: '+str(e))
+            notes=[]
             try: registered=mw.approved()
             except (OSError,ValueError) as e:
                 registered=[]; notes.append('Registro PKCS#11 non valido. Usare Ripristina registro. '+type(e).__name__)
-            for p in registered:
-                try:
-                    tokens=worker({'command':'scan','module':p['path']})
-                    if not tokens: notes.append(p['name']+' | '+p['path']+': DLL caricata, nessun token presente.')
-                    else: notes.append(p['name']+' | '+p['path']+': DLL caricata, '+str(len(tokens))+' token rilevati.')
-                    for t in tokens:
-                        if t['note']: notes.append(p['name']+': '+t['note'])
-                        for c in t['certs']:
-                            if c['eligible']: rows.append({'module':p['path'],'provider':p['name'],'bits':mw.pe_bits(p['path']),'reader':t.get('reader',''),'token':t['token'],'cert':c})
-                            else: notes.append(p['name']+': '+', '.join(c['reasons']))
-                except Exception as e: notes.append(p['name']+' | '+p['path']+': '+str(e))
-            return cd.recommend(rows,cd.readers()),notes
+            rows,details,records=flow.scan_providers(registered,lambda req,timeout:worker(req,timeout=timeout),os.name=='nt',self.scan_progress.put,self.scan_cancel)
+            return cd.recommend(rows,self.card_inventory),notes+details,records
         def done(r):
-            self.rows,notes=r
+            self.scan_active=False; self.rows,notes,self.scan_records=r
+            chosen=None
             for i,x in enumerate(self.rows):
-                c=x['cert']; t=x['token']; self.tree.insert('', 'end',iid=str(i),values=(x['matched_reader'] or t['model'] or t['label'],x['provider']+' ('+str(x['bits'])+' bit)',c['subject'],c['issuer'],c['expires'][:10]))
-            if len(self.rows)==1: self.tree.selection_set('0'); self.tree.focus('0')
+                c=x['cert']; t=x['token']
+                label=x['provider']+' ('+str(x['bits'])+' bit)'
+                if x.get('alternatives',1)>1: label+=' — metodo alternativo'
+                self.tree.insert('', 'end',iid=str(i),values=(x['matched_reader'] or t['model'] or t['label'],label,c['subject'],c['issuer'],c['expires'][:10]))
+                if previous==(x['module'],c.get('fingerprint'),t): chosen=str(i)
+            if chosen is None and len(self.rows)==1: chosen='0'
+            if chosen is not None: self.tree.selection_set(chosen); self.tree.focus(chosen)
             self.update_ui()
             self.scan_notes='\n'.join(notes)
-            self.refresh(self.scan_notes or ('Nessun certificato di firma leggibile. Collegare il dispositivo o aprire Dispositivi e driver.' if not self.rows else 'Certificati individuati tramite Windows o PKCS#11.'))
-            self.status.set(str(len(self.rows))+' opzioni di firma; scegliere il driver se più di uno. Qualifica non attestata')
+            self.refresh(self.scan_notes or ('Nessun certificato di firma leggibile. Cerca middleware o controlla il dispositivo.' if not self.rows else 'Certificati individuati tramite Windows o PKCS#11.'))
+            self.status.set(('Scansione interrotta; risultati parziali — ' if self.scan_cancel.is_set() or any(x['state']=='not_checked' for x in self.scan_records) else '')+str(len(self.rows))+' opzioni di firma.')
         self.run(task,done)
         if self.busy: self.status.set('Ricerca certificati e dispositivi…')
     def set_files(self,files):
@@ -417,7 +457,7 @@ class App:
     def profile_changed(self):
         p=self.profile.get()
         self.tsa_entry.configure(state='disabled' if p=='B-B' else 'normal')
-        self.profile_hint.set({'B-B':'Firma PDF standard, senza marca temporale.','B-T':'Firma con marca temporale. Richiede un servizio TSA.','B-LT':'Firma con informazioni di validazione. Richiede rete e ancore.','B-LTA':'Conservazione a lungo termine sperimentale; richiede TSA, rete e ancore.'}.get(p,''))
+        self.profile_hint.set({'B-B':'Firma PDF standard, senza marca temporale.','B-T':'Firma con marca temporale. Richiede TSA, ancore attendibili e rete.','B-LT':'Firma con informazioni di validazione. Richiede rete e ancore.','B-LTA':'Conservazione a lungo termine sperimentale; richiede TSA, rete e ancore.'}.get(p,''))
     def clear_roots(self):
         self.roots=[]; self.rootlabel.configure(text='Nessuna ancora selezionata'); self.update_trust_summary()
     def export_text(self,text,title):
@@ -457,11 +497,13 @@ class App:
                 tsa_url(tsa)
                 if not messagebox.askyesno('Marca temporale','Il servizio TSA riceverà l’impronta della firma, non il documento. '+('HTTP non cifra il traffico; la risposta sarà verificata crittograficamente. ' if tsa.lower().startswith('http://') else '')+'Autorizzare la richiesta di rete?',parent=self.root):
                     self.finish_batch('Firma annullata'); return
-            if profile in ('B-LT','B-LTA') and (not roots or not online):
-                raise ValueError('LT/LTA richiede ancore di fiducia e autorizzazione alla rete')
+            if profile!='B-B' and (not roots or not online):
+                raise ValueError('La firma con marca temporale richiede ancore attendibili e autorizzazione alla rete. Apri le impostazioni di fiducia.')
             folder=filedialog.askdirectory(title='Cartella PDF firmati',parent=self.root)
             if not folder: self.finish_batch('Firma annullata'); return
-            plan=rg.output_plan(list(self.files),folder)
+            plan=rg.output_plan(list(self.files),folder,rename_collisions=True)
+            if not messagebox.askyesno('Destinazione','Saranno creati '+str(len(plan))+' PDF nella cartella:\n'+folder+'\nI nomi già presenti saranno evitati. Nessun originale verrà sovrascritto. Continuare?',parent=self.root): self.finish_batch('Firma annullata'); return
+            self.ledger.begin(plan)
         except Exception as e:
             self.finish_batch('Firma non avviata'); messagebox.showerror('Firma',str(e),parent=self.root); return
         completed=[]
@@ -493,15 +535,18 @@ class App:
                 self.run(lambda:worker(req),ready)
             def confirm(req,pos,digest,result):
                 warning=result.get('pin_warning','')
-                if not messagebox.askyesno('Conferma firma',f'{i+1}/{len(plan)}\n{src}\nSHA256: {digest}\nCertificato: {r["cert"]["subject"]}\nProfilo: {profile}\nPosizione: {"pagina "+str(pos[0]+1) if pos else "invisibile"}\n{warning}\nQualifica non attestata. Firmare?',parent=self.root):
+                if not messagebox.askyesno('Conferma firma',f'{i+1}/{len(plan)}\n{src}\nDestinazione: {dest}\nCertificato: {r["cert"]["subject"]}\nProfilo: {profile}\nPosizione: {"pagina "+str(pos[0]+1) if pos else "invisibile"}\n{warning}\nQualifica non attestata. Firmare?',parent=self.root):
                     stop('Firma annullata'); return
                 pin=None if (protected or native) else simpledialog.askstring('PIN firma','PIN (un solo tentativo):',show='*',parent=self.root)
                 if not protected and not native and not pin: stop('Firma annullata'); return
+                try: self.ledger.mark(i,'signing',digest)
+                except OSError as e: stop('Registro non scrivibile: firma non inviata'); messagebox.showerror('Firma',str(e),parent=self.root); return
                 req.update(command='sign',pin=pin)
                 def task():
                     try: return worker(req)
                     finally: req.pop('pin',None)
                 def done(result):
+                    self.ledger.mark(i,'saved',result['sha256'])
                     completed.append(result['path'])
                     self.status.set('Salvato: '+result['path'])
                     next_file(i+1)
@@ -509,6 +554,7 @@ class App:
             self.run(lambda:mw.sha256(src),ready_for_preview)
         next_file()
     def start_verify(self):
+        if self.busy or self.batch_active: return
         p=filedialog.askopenfilename(filetypes=[('PDF','*.pdf')])
         if not p: return
         roots=list(self.roots) if self.verify_mode.get()=='manual' else []; online=self.online.get() if self.verify_mode.get()=='manual' else False; eu=self.verify_mode.get()=='eu'; scope=self.eu_scope.get()

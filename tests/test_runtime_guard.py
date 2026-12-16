@@ -36,6 +36,17 @@ class Guard(unittest.TestCase):
             dest=out/'file_firmato.pdf'; dest.write_bytes(b'old')
             with self.assertRaises(FileExistsError): g.output_plan([x],out)
             self.assertEqual(dest.read_bytes(),b'old')
+    def test_safe_alternate_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); a=root/'a'; b=root/'b'; out=root/'out'
+            for folder in (a,b,out): folder.mkdir()
+            x=a/'file.pdf'; y=b/'FILE.pdf'
+            x.write_bytes(b'%PDF-a'); y.write_bytes(b'%PDF-b')
+            old=out/'file_firmato.pdf'; old.write_bytes(b'old')
+            plan=g.output_plan([x,y],out,rename_collisions=True)
+            self.assertEqual(len({dest.casefold() for _,dest in plan}),2)
+            self.assertNotIn(str(old),[dest for _,dest in plan])
+            self.assertEqual(old.read_bytes(),b'old')
     def test_preflight_invalid(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); source=root/'bad.pdf'; source.write_bytes(b'not pdf')

@@ -1,7 +1,7 @@
 """Broker locale, autorizzazione esplicita del codice dei driver."""
 import hashlib, json, os, struct, tempfile
 from pathlib import Path
-VERSION='1.0.5'
+VERSION='1.1.0'
 BASE=Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'.local/share')))/'UniversalPDFSign'
 CONFIG=BASE/'providers.json'
 KNOWN={
@@ -162,6 +162,7 @@ def scan(path):
         try:
             with t.open() as s: row['certs']=certificates(s)
         except Exception as e: row['note']=type(e).__name__
+        if not row['certs'] and not row['note']: row['note']='Nessun certificato pubblico leggibile; il dispositivo potrebbe richiedere autenticazione tramite il software ufficiale.'
         rows.append(row)
     return rows
 

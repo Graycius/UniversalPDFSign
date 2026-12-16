@@ -98,7 +98,9 @@ def validate_document(req):
     profile=req['profile']; roots=req.get('roots',[])
     if profile not in ('B-B','B-T','B-LT','B-LTA'): raise ValueError('Profilo sconosciuto')
     if profile!='B-B': tsa_url(req['tsa'])
-    if profile in ('B-LT','B-LTA') and (not roots or not req.get('online')): raise ValueError('Fiducia o consenso rete assente')
+    if profile!='B-B' and (not roots or not req.get('online')):
+        from runtime_guard import TimestampTrustRequired
+        raise TimestampTrustRequired()
     data=source_bytes(source,req['sha256'])
     reader=PdfFileReader(io.BytesIO(data),strict=True)
     if reader.security_handler is not None: raise ValueError('PDF cifrato non supportato')
@@ -202,6 +204,10 @@ def sign_pdf(req):
                 if sig.field_name==name and profile!='B-B':
                     ts=st.timestamp_validity
                     if ts is None or not ts.valid or not ts.intact: raise ValueError('Marca temporale non integra')
+                    trusted=status(sig,validation_context(roots,True,True)).timestamp_validity
+                    if trusted is None or not trusted.intact or not trusted.valid or not trusted.trusted:
+                        from runtime_guard import TimestampUntrusted
+                        raise TimestampUntrusted()
         with open(tmp,'rb') as signed_file: digest=hashlib.file_digest(signed_file,'sha256').hexdigest()
         publish(tmp,dest); tmp=None
         return {'path':str(dest),'sha256':digest,'note':'Integrità controllata. Qualifica eIDAS non attestata.'}

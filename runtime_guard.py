@@ -35,6 +35,8 @@ def read_request(stream):
         raise ValueError('Richiesta IPC non valida')
     return req
 
+class TimestampTrustRequired(ValueError): pass
+class TimestampUntrusted(ValueError): pass
 class PinLocked(ValueError): pass
 class ProtectedPathUnsupported(ValueError): pass
 class NativeCertificateMissing(ValueError): pass
@@ -57,6 +59,8 @@ def error_code(exc):
 
 def friendly_error(code):
     return {
+        'TimestampTrustRequired':'Configurare ancore di fiducia TSA e autorizzare la rete prima di firmare con marca temporale.',
+        'TimestampUntrusted':'Marca temporale non attendibile o revoca non verificabile. Nessun PDF pubblicato. Controllare le ancore TSA e la rete.',
         'NativeCertificateMissing':'Certificato Windows non più disponibile. Rilevare nuovamente i certificati.',
         'NativeProviderError':'Windows o il provider ha rifiutato la firma. Controllare il dispositivo. Nessun tentativo automatico.',
         'InvalidSignature':'La firma prodotta non corrisponde al certificato selezionato. Nessun PDF salvato.',
@@ -153,12 +157,13 @@ def request(command,req,timeout=240,nested=False):
     if 'result' not in result: raise RuntimeError('Risposta middleware incompleta')
     return result['result']
 
-def output_plan(files,folder):
+def output_plan(files,folder,rename_collisions=False):
     """Reject duplicate source/output names and pre-existing destinations up front."""
     root=Path(folder).resolve(strict=True)
     if not root.is_dir(): raise ValueError('Cartella destinazione non valida')
     if not files: raise ValueError('Nessun PDF selezionato')
     seen=set(); sources=set(); plan=[]
+    reserved={str(Path(x).resolve(strict=True)).casefold() for x in files}
     for source in files:
         p=Path(source).resolve(strict=True)
         if not p.is_file() or p.suffix.lower()!='.pdf': raise ValueError('Selezionare solo file PDF')
@@ -167,6 +172,11 @@ def output_plan(files,folder):
         sources.add(key)
         dest=root/(p.stem+'_firmato.pdf')
         key=str(dest).casefold()
+        if rename_collisions:
+            for n in range(2,10002):
+                if key not in seen and key not in reserved and not dest.exists() and not dest.is_symlink(): break
+                dest=root/(p.stem+'_firmato_'+str(n)+'.pdf'); key=str(dest).casefold()
+            else: raise ValueError('Troppe collisioni nei nomi di destinazione')
         if key in seen: raise ValueError('Due documenti generano lo stesso nome di destinazione')
         seen.add(key)
         if dest.exists() or dest.is_symlink(): raise FileExistsError('Destinazione già esistente: '+str(dest))

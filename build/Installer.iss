@@ -1,11 +1,11 @@
 [Setup]
 AppId=UniversalPDFSign
 AppName=Universal PDF Sign
-AppVersion=1.0.5
+AppVersion=1.1.0
 DefaultDirName={localappdata}\Programs\UniversalPDFSign
 DefaultGroupName=Universal PDF Sign
 OutputDir=..\dist
-OutputBaseFilename=UniversalPDFSign-1.0.5-Setup
+OutputBaseFilename=UniversalPDFSign-1.1.0-Setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest

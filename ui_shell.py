@@ -64,6 +64,7 @@ def button_group(app,parent,actions,primary_first=False):
     last=[None]
     def layout(event=None):
         if event is not None and event.widget is not app.root: return
+        if not group.winfo_exists(): return
         available=max(240,app.root.winfo_width()-90)
         widths=[b.winfo_reqwidth()+8 for b in buttons]
         positions=[]; used=0; r=0; c=0
@@ -138,16 +139,17 @@ def build(app,root):
     app.review_summary=tk.StringVar()
     app.verify_summary=tk.StringVar(value='Nessuna verifica eseguita.')
     app.verify_mode=tk.StringVar(value='eu')
-    app.pages={}; app.repair_buttons=[]; app.disclosures={}
+    app.pages={}; app.repair_buttons=[]; app.disclosures={}; app.cancel_buttons=[]
     head=ttk.Frame(root,style='Hero.TFrame',padding=(18,12)); head.pack(fill='x')
     ttk.Label(head,text='Universal PDF Sign',style='HeroTitle.TLabel').pack(side='left')
     ttk.Label(head,text='PDF  /  '+app.version,style='Hero.TLabel').pack(side='right',padx=4)
     foot=ttk.Frame(root,padding=(12,7)); foot.pack(side='bottom',fill='x')
     status_label=ttk.Label(foot,textvariable=app.status,style='Muted.TLabel',wraplength=690); status_label.pack(side='left',fill='x',expand=True)
     def status_wrap(event):
-        if event.widget is root: status_label.configure(wraplength=max(180,event.width-150))
+        if event.widget is root and status_label.winfo_exists(): status_label.configure(wraplength=max(180,event.width-150))
     root.bind('<Configure>',status_wrap,add='+')
     app.progress=ttk.Progressbar(foot,mode='indeterminate',length=100); app.progress.pack(side='right',padx=5)
+    cancel=ttk.Button(foot,text='Ferma ricerca',command=app.cancel_scan,state='disabled'); cancel.pack(side='right'); app.cancel_buttons.append(cancel)
     tabs=ttk.Notebook(root); tabs.pack(fill='both',expand=True,padx=10,pady=(4,0)); app.tabs=tabs
     for key,label in (('home','Home'),('sign','Firma'),('verify','Verifica'),('devices','Dispositivi'),('help','Guida')):
         page=ttk.Frame(tabs); tabs.add(page,text=label)
@@ -188,6 +190,7 @@ def build_home(app,p):
     last=[None]
     def responsive(event=None):
         if event is not None and event.widget is not app.root: return
+        if not cards.winfo_exists(): return
         narrow=app.root.winfo_width()<720
         if narrow==last[0]: return
         last[0]=narrow
@@ -202,6 +205,8 @@ def build_home(app,p):
     ttk.Label(status,textvariable=app.card_status,style='Card.TLabel',wraplength=650).pack(anchor='w',pady=6)
     button_group(app,status,[('Configura o risolvi problemi',lambda:app.navigate('devices')),('Rileva di nuovo',app.scan)])
     repair=button(app,status,'Ripristina servizio Smart Card',app.repair_smartcard,True); repair.pack(anchor='w',pady=(4,0)); app.repair_buttons.append(repair)
+    ttk.Label(p,textvariable=app.recommendation,style='Step.TLabel',wraplength=620).pack(anchor='w',pady=5)
+    button(app,p,'Ultimo lotto / recupero esiti',app.show_last_batch).pack(anchor='w',pady=5)
     text(p,'Non serve conoscere PKCS#11 o i profili PAdES per una firma standard. Per problemi, apri Dispositivi o Guida.').pack(anchor='w')
 def build_sign(app,p):
     title(p,'Firma documenti','Tre passaggi semplici. La firma viene eseguita soltanto dopo la conferma esplicita.')
@@ -218,7 +223,7 @@ def build_sign(app,p):
     button_group(app,d,[('Apri selezionato',app.preview),('Rimuovi selezionati',app.remove_files),('Svuota elenco',lambda:app.set_files([])),('Sposta su',lambda:app.move_file(-1)),('Sposta giù',lambda:app.move_file(1))])
     ttk.Label(c,text='Chi deve firmare?',style='Heading.TLabel').pack(anchor='w')
     text(c,'Collega la smart card o il token USB. Se compare un solo certificato, viene selezionato automaticamente.').pack(anchor='w',pady=5)
-    button_group(app,c,[('Rileva certificati',app.scan),('Non trovi il dispositivo?',lambda:app.navigate('devices'))],True)
+    button_group(app,c,[('Rileva certificati',app.scan),('Cerca middleware',app.auto_import),('Non trovi il dispositivo?',lambda:app.navigate('devices'))],True)
     frame,app.tree=with_scroll(c,ttk.Treeview,columns=('token','provider','owner','issuer','expiry'),show='headings',selectmode='browse',height=6)
     for key,name,width in [('token','Dispositivo',155),('provider','Metodo',145),('owner','Titolare',240),('issuer','Emittente',200),('expiry','Scadenza',105)]:
         app.tree.heading(key,text=name); app.tree.column(key,width=width)

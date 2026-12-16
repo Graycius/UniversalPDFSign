@@ -14,13 +14,15 @@ def walk(w):
 
 class ScrollUI(unittest.TestCase):
     def setUp(self):
-        self.root=tk.Tk(); self.root.geometry('640x420')
+        self.root=tk.Tk(); self.root.geometry('640x420'); self.callback_errors=[]
+        self.root.report_callback_exception=lambda exc,value,tb:self.callback_errors.append(str(value))
     def tearDown(self):
         try:
             for timer in self.root.tk.splitlist(self.root.tk.call('after','info')):
                 self.root.after_cancel(timer)
             self.root.destroy()
         except tk.TclError: pass # a test can exercise ordinary App.close()
+        self.assertEqual(self.callback_errors,[],self.callback_errors)
     def layout(self):
         self.root.update_idletasks(); self.root.update(); self.root.update_idletasks()
     def test_scroll_and_focus(self):

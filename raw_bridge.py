@@ -29,6 +29,7 @@ def certs(s):
 def scan(lib):
     rows=[]
     for slot in lib.getSlotList(tokenPresent=True):
+        row=None
         try:
             info=lib.getTokenInfo(slot)
             row={'token':ref(lib,slot),'reader':str(lib.getSlotInfo(slot).slotDescription).strip(),'certs':[],'note':'',
@@ -38,7 +39,10 @@ def scan(lib):
             s=lib.openSession(slot)
             try: row['certs']=certs(s)
             finally: s.closeSession()
-        except P.PyKCS11Error: continue
+        except P.PyKCS11Error:
+            if row is None: continue
+            row['note']='Sessione pubblica non accessibile; controllare il software del dispositivo.'
+        if not row['certs'] and not row['note']: row['note']='Nessun certificato pubblico leggibile; potrebbe essere richiesta autenticazione.'
         rows.append(row)
     return rows
 def raw_sign(lib,req):
