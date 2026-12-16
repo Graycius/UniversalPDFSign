@@ -5,6 +5,8 @@ VENDORS=('opensc','bit4id','atos','cmd api','scapi','smart card','smartcard','ar
 MAX_DIRS=20000
 MAX_FILES=180000
 MAX_ROWS=512
+# Only broad automatic scans skip unrelated protected directories. Explicit user-selected roots remain eligible.
+SKIP_BROAD=frozenset(('windowsapps','guardicore platform agent','windows defender advanced threat protection','windows defender','windows defender advanced threat protection classification'))
 def vendor(text): return any(s in str(text).casefold() for s in VENDORS)
 def possible_name(name,known):
     n=name.casefold()
@@ -65,13 +67,16 @@ def has_pkcs11_export(path):
     finally:
         if pe is not None: pe.close()
 def discover(roots,known,pe_bits):
-    found={}; visited=set(); errors=[]; count=0; dirs_count=0; limited=False; deadline=time.monotonic()+45
+    found={}; visited=set(); errors=[]; count=0; dirs_count=0; limited=False; skipped_dirs=0; deadline=time.monotonic()+45
     def warn(msg):
         if len(errors)<20: errors.append(msg)
     for root,deep,specific in roots:
         if limited: break
         if not root.is_dir() or reparse(root): continue
-        def walk_error(exc): warn('Cartella non leggibile: '+str(getattr(exc,'filename','') or root))
+        def walk_error(exc):
+            nonlocal skipped_dirs
+            if specific: warn('Cartella non leggibile: '+str(getattr(exc,'filename','') or root))
+            else: skipped_dirs+=1
         for folder,dirs,files in os.walk(root,followlinks=False,onerror=walk_error):
             folder=Path(folder)
             key=(str(folder).casefold(),specific,deep)
@@ -81,7 +86,11 @@ def discover(roots,known,pe_bits):
             if dirs_count>MAX_DIRS or time.monotonic()>deadline:
                 limited=True; break
             if not deep or len(folder.relative_to(root).parts)>=9: dirs[:]=[]
-            else: dirs[:]=sorted((d for d in dirs if not reparse(folder/d)),key=lambda d:(not vendor(d),d.casefold()))
+            else:
+                if not specific:
+                    skipped_dirs+=sum(d.casefold() in SKIP_BROAD for d in dirs)
+                    dirs[:]=[d for d in dirs if d.casefold() not in SKIP_BROAD]
+                dirs[:]=sorted((d for d in dirs if not reparse(folder/d)),key=lambda d:(not vendor(d),d.casefold()))
             for name in files:
                 count+=1
                 if count>MAX_FILES or time.monotonic()>deadline:
@@ -99,6 +108,7 @@ def discover(roots,known,pe_bits):
                         limited=True; break
                 except (OSError,ValueError,OverflowError,struct.error): continue
             if limited: break
+    if skipped_dirs: errors.append(f'{skipped_dirs} cartelle protette o non pertinenti ignorate durante la ricerca generale. Nessun permesso modificato.')
     if limited: errors.append('Limite di ricerca raggiunto; selezionare la cartella specifica del middleware o registrare la DLL.')
     return sorted(found.values(),key=lambda x:(x['name'].casefold(),x['path'].casefold())),errors
 def windows_roots(extra=None):

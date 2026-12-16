@@ -16,7 +16,11 @@ class ScrollUI(unittest.TestCase):
     def setUp(self):
         self.root=tk.Tk(); self.root.geometry('640x420')
     def tearDown(self):
-        self.root.destroy()
+        try:
+            for timer in self.root.tk.splitlist(self.root.tk.call('after','info')):
+                self.root.after_cancel(timer)
+            self.root.destroy()
+        except tk.TclError: pass # a test can exercise ordinary App.close()
     def layout(self):
         self.root.update_idletasks(); self.root.update(); self.root.update_idletasks()
     def test_scroll_and_focus(self):

@@ -102,7 +102,7 @@ class App:
             self.driver_summary.set(f'{len(registered)} middleware PKCS#11 autorizzati. I certificati Windows non richiedono registrazione DLL.')
             lines=[]
             for x in registered:
-                lines.append(x['name']+'\n'+x['path']+'\nSHA256: '+x['sha256']+'\nCartelle dipendenze: '+(', '.join(d['path'] for d in x.get('dependency_dirs',[])) or 'nessuna'))
+                lines.append(x['name']+'\n'+x['path']+'\nSHA256: '+x['sha256']+'\nAutorizzazione: '+('esplicita — firma non verificata' if x.get('authorization')=='explicit-unverified' else 'registrata')+'\nCartelle dipendenze: '+(', '.join(d['path'] for d in x.get('dependency_dirs',[])) or 'nessuna'))
             s='\n\n'.join(lines) or 'Nessun middleware PKCS#11 autorizzato. Usa Cerca middleware se necessario.'
         except Exception as e:
             self.driver_summary.set('Registro non leggibile. Usa Ripristina registro.')
@@ -161,37 +161,61 @@ class App:
     def search_folder(self):
         p=filedialog.askdirectory(title='Cartella del middleware ufficiale')
         if p: self.auto_import(p)
+    def confirm_unverified_driver(self,row,parent=None):
+        status=row['signature_label']
+        return messagebox.askyesno('Autorizzazione individuale middleware',
+            row['name']+' — '+str(row['bits'])+' bit\n'+row['path']+'\n'+status+
+            '\nStato Authenticode: '+row['status']+'\nSHA256: '+row['sha256']+
+            '\n\nLa DLL espone PKCS#11, ma la sua provenienza non è attestata dalla firma digitale. Il codice sarà eseguito con i tuoi privilegi. Autorizzare soltanto se proviene dal pacchetto ufficiale del produttore o da software verificato dall’amministratore.\n\nConfermi di aver verificato la provenienza di questa DLL?',parent=parent or self.root,default='no')
     def auto_import(self,extra=None):
         def done(result):
             rows,notes=result
             lines=list(notes)
             for r in rows:
-                state='Già registrato' if r['registered'] else ('Importabile' if r['eligible'] else 'Firma non verificata')
+                state='Già autorizzato (hash invariato)' if r['registered'] else r['signature_label']+(' — autorizzazione individuale disponibile' if r['manual_eligible'] else '')
                 lines.append(r['name']+' | '+str(r['bits'])+' bit | '+state+'\n'+r['path']+'\n'+r['signer'])
             self.last_inventory='\n\n'.join(lines) or 'Nessuna DLL PKCS#11 rilevata. Il certificato potrebbe essere disponibile tramite Windows.'
             self.refresh()
-            new=[r for r in rows if r['eligible'] and not r['registered']]
+            new=[r for r in rows if (r['eligible'] or r['manual_eligible']) and not r['registered']]
             if not new:
-                self.status.set('Nessun nuovo driver verificato; ricerca certificati Windows e PKCS#11')
+                self.status.set('Nessun nuovo middleware autorizzabile; ricerca certificati Windows e PKCS#11')
                 self.scan()
                 return
-            d=tk.Toplevel(self.root); d.title('Importazione automatica middleware'); fit_window(d,960,490); d.transient(self.root); d.grab_set()
+            d=tk.Toplevel(self.root); d.title('Middleware rilevati — scegli i driver'); fit_window(d,960,590); d.transient(self.root); d.grab_set()
             area=ScrollArea(d,padding=12); area.pack(fill='both',expand=True); body=area.content
-            ttk.Label(body,text='Selezionare solo i middleware ufficiali da autorizzare.').pack(anchor='w',padx=12,pady=8)
-            frame,log=with_scroll(body,tk.Listbox,height=10,width=75,selectmode='extended'); frame.pack(fill='both',expand=True,padx=12)
-            for x in new: log.insert('end',x['name']+' | '+x['path']+' | '+x['signer'])
-            ttk.Button(body,text='Seleziona tutti',command=lambda:log.selection_set(0,'end')).pack(anchor='w')
-            bar=ttk.Frame(body); bar.pack(fill='x',padx=12,pady=10)
+            ttk.Label(body,text='Seleziona i middleware del tuo dispositivo',style='Heading.TLabel').pack(anchor='w',pady=(0,8))
+            ttk.Label(body,text='Le DLL senza firma o con firma non verificabile possono essere autorizzate singolarmente. Le DLL con firma alterata o non attendibile sono escluse. Nessun file viene caricato prima del consenso.',wraplength=770,justify='left').pack(anchor='w',pady=4)
+            frame,log=with_scroll(body,tk.Listbox,height=9,width=75,selectmode='extended',exportselection=False); frame.pack(fill='both',expand=True,pady=8)
+            for x in new: log.insert('end',x['name']+' | '+str(x['bits'])+' bit | '+x['signature_label']+' | '+x['path'])
+            def select_verified():
+                log.selection_clear(0,'end')
+                for i,row in enumerate(new):
+                    if row['eligible']: log.selection_set(i)
+            ttk.Button(body,text='Seleziona solo firmati verificati',command=select_verified).pack(anchor='w')
+            detail=tk.StringVar(value='Seleziona una DLL per vedere i dettagli.')
+            def show_detail(_=None):
+                sel=log.curselection()
+                if not sel: detail.set('Nessuna DLL selezionata.'); return
+                r=new[sel[0]]
+                detail.set(r['path']+'\n'+r['signature_label']+' ('+r['status']+')\nSHA256: '+r['sha256']+'\nPKCS#11: C_GetFunctionList presente')
+            log.bind('<<ListboxSelect>>',show_detail)
+            ttk.Label(body,textvariable=detail,wraplength=770,justify='left').pack(anchor='w',pady=6)
+            bar=ttk.Frame(d,padding=10); bar.pack(side='bottom',fill='x')
             def accept():
                 selected=[new[i] for i in log.curselection()]
                 if not selected: messagebox.showinfo('Middleware','Selezionare almeno un driver.',parent=d); return
+                accepted=[]
+                for r in selected:
+                    if r['eligible'] or (r['manual_eligible'] and self.confirm_unverified_driver(r,d)): accepted.append(r)
+                if not accepted: return
                 d.destroy()
                 def imported(result):
                     added,skipped=result
-                    self.refresh('Importati: '+str(len(added))+'\n'+'\n'.join(skipped))
+                    self.last_inventory+='\n\nAutorizzati: '+str(len(added))+'\n'+'\n'.join(skipped)
+                    self.refresh()
                     self.scan()
-                self.run(lambda:dm.import_batch(selected),imported)
-            ttk.Button(bar,text='Importa selezionati',command=accept).pack(side='right')
+                self.run(lambda:dm.import_batch(accepted,allow_unverified=any(r['manual_eligible'] for r in accepted)),imported)
+            ttk.Button(bar,text='Autorizza selezionati',command=accept).pack(side='right')
             def skip():
                 d.destroy()
                 self.scan()
@@ -288,10 +312,16 @@ class App:
         if p: self.approve(p)
     def approve(self,p):
         def ready(row):
-            prompt='DLL: '+row['path']+'\nArchitettura: '+str(row['bits'])+' bit\nFirma: '+row['status']+'\nFirmatario: '+row['signer']+'\nSHA256: '+row['sha256']
-            if row['status']!='Valid': prompt+='\nATTENZIONE: firma non verificata. Autorizzare solo se provenienza verificata indipendentemente.'
-            if not messagebox.askyesno('Autorizza middleware',prompt+'\nEseguire codice nativo con i propri privilegi?',parent=self.root): return
-            self.run(lambda:mw.approve(row['path'],expected=row['sha256']),lambda _:self.scan())
+            if not row['eligible'] and not row['manual_eligible']:
+                messagebox.showerror('Middleware non autorizzabile',row['signature_label']+'\nStato: '+row['status'],parent=self.root); return
+            if row['manual_eligible']:
+                if not self.confirm_unverified_driver(row): return
+            elif not messagebox.askyesno('Autorizza middleware',row['path']+'\nFirmatario: '+row['signer']+'\nSHA256: '+row['sha256']+'\nAutorizzare questa DLL ufficiale?',parent=self.root): return
+            def done(result):
+                added,skipped=result
+                if skipped: messagebox.showwarning('Middleware','\n'.join(skipped),parent=self.root)
+                self.scan()
+            self.run(lambda:dm.import_batch([row],allow_unverified=row['manual_eligible']),done)
         self.run(lambda:dm.inspect_manual(p),ready)
     def add_dependency(self):
         def pick(module):
@@ -348,6 +378,7 @@ class App:
                 try:
                     tokens=worker({'command':'scan','module':p['path']})
                     if not tokens: notes.append(p['name']+' | '+p['path']+': DLL caricata, nessun token presente.')
+                    else: notes.append(p['name']+' | '+p['path']+': DLL caricata, '+str(len(tokens))+' token rilevati.')
                     for t in tokens:
                         if t['note']: notes.append(p['name']+': '+t['note'])
                         for c in t['certs']:

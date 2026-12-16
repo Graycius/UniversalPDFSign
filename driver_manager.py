@@ -38,7 +38,7 @@ $paths=ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd())
 $rows=@(foreach($p in $paths) {
   try {
     $s=Get-AuthenticodeSignature -LiteralPath $p
-    [pscustomobject]@{path=$p; status=[string]$s.Status; signer=[string]$s.SignerCertificate.Subject}
+    [pscustomobject]@{path=$p; status=[string]$s.Status; signer=[string]$s.SignerCertificate.Subject; detail=[string]$s.StatusMessage}
   } catch {
     [pscustomobject]@{path=$p;status='Unknown';signer=''}
   }
@@ -49,8 +49,26 @@ ConvertTo-Json -InputObject $rows -Compress -Depth 3
         p=subprocess.run([str(exe),'-NoLogo','-NoProfile','-NonInteractive','-Command',script],input=json.dumps(paths).encode('utf-8'),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=max(0.1,deadline-time.monotonic()),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if p.returncode!=0: return {}
         rows=json.loads(p.stdout.decode('utf-8-sig'))
-        return {r['path']:r for r in rows if isinstance(r,dict)}
+        if isinstance(rows,dict): rows=[rows]
+        if not isinstance(rows,list): return {}
+        return {r['path']:r for r in rows if isinstance(r,dict) and isinstance(r.get('path'),str)}
     except (OSError,ValueError,TypeError,KeyError,subprocess.TimeoutExpired): return {}
+def signature_kind(status,signer=''):
+    """Compatibility is independent from Authenticode. Explicit distrust is not an exception."""
+    if status=='Valid' and signer: return 'verified'
+    if status=='NotSigned': return 'unsigned'
+    if status in ('Unknown','UnknownError') or (status=='Valid' and not signer): return 'unverified'
+    return 'blocked'
+def signature_label(status,signer=''):
+    kind=signature_kind(status,signer)
+    return {'verified':'Firma verificata','unsigned':'Senza firma digitale','unverified':'Firma non verificabile','blocked':'Firma non valida o non attendibile — bloccata'}[kind]
+def classify_candidate(row):
+    row['signature_kind']=signature_kind(row.get('status','Unknown'),row.get('signer',''))
+    row['signature_label']=signature_label(row.get('status','Unknown'),row.get('signer',''))
+    technical=bool(row.get('bits') in (32,64) and row.get('sha256') and row.get('pkcs11_export'))
+    row['eligible']=technical and row['signature_kind']=='verified'
+    row['manual_eligible']=technical and row['signature_kind'] in ('unsigned','unverified')
+    return row
 def inspect_candidates(extra=None):
     rows,notes=mw.candidates(extra,with_notes=True)
     for r in rows:
@@ -65,7 +83,8 @@ def inspect_candidates(extra=None):
         r.update({k:v for k,v in signatures.get(r['path'],{}).items() if k in ('status','signer')})
         r.setdefault('status','Unknown'); r.setdefault('signer','')
         r['registered']=bool(r['sha256'] and old.get(r['path'].casefold(),{}).get('sha256')==r['sha256'])
-        r['eligible']=bool(r['bits'] in (32,64) and r['status']=='Valid' and r['signer'] and r['sha256'])
+        r['pkcs11_export']=True # candidates() already statically checks the export
+        classify_candidate(r)
     return rows,notes
 def inspect_dependency(module,folder):
     from dependency_paths import inventory
@@ -79,10 +98,13 @@ def inspect_manual(path):
     digest=mw.sha256(p); bits=mw.pe_bits(p)
     sig=signature_inventory([str(p)]).get(str(p),{})
     if mw.sha256(p)!=digest: raise ValueError('DLL modificata durante la verifica')
-    return dict(path=str(p),bits=bits,sha256=digest,status=sig.get('status','Unknown'),signer=sig.get('signer',''))
-def import_batch(rows):
-    # User has approved the displayed set; pin exact bytes and recheck all signatures.
-    selected=[r for r in rows if r.get('eligible') and not r.get('registered')]
+    return classify_candidate(dict(path=str(p),name=mw.KNOWN.get(p.name.lower(),p.name),bits=bits,sha256=digest,status=sig.get('status','Unknown'),signer=sig.get('signer',''),pkcs11_export=True,registered=False))
+def import_batch(rows,allow_unverified=False):
+    """Pin exact bytes and recheck export, architecture and signature status.
+    allow_unverified is only supplied after separate per-file user consent.
+    A known DLL filename never waives the export check.
+    """
+    selected=[r for r in rows if not r.get('registered') and (r.get('eligible') or (allow_unverified and r.get('manual_eligible')))]
     current=signature_inventory([r['path'] for r in selected])
     approved={r['path'].casefold():r for r in mw.approved()}
     added=[]; skipped=[]
@@ -90,13 +112,23 @@ def import_batch(rows):
         try:
             p=Path(r['path']).resolve(strict=True)
             s=current.get(r['path'],{})
-            if (str(p)!=r['path'] or (p.name.lower() not in mw.KNOWN and not has_pkcs11_export(p)) or
-                mw.pe_bits(p) not in (32,64) or s.get('status')!='Valid' or
-                not s.get('signer') or s['signer']!=r['signer'] or mw.sha256(p)!=r['sha256']):
-                raise ValueError('File, architettura o firma modificati')
-            row={'path':str(p),'sha256':r['sha256'],'name':mw.KNOWN.get(p.name.lower(),p.name),'signer':r['signer']}
-            if str(p).casefold() not in approved and len(approved)>=256: raise ValueError('Registro pieno: rimuovere i driver non utilizzati')
-            approved[str(p).casefold()]=row; added.append(row)
+            status=s.get('status','Unknown'); signer=s.get('signer','')
+            kind=signature_kind(status,signer)
+            expected=signature_kind(r.get('status','Unknown'),r.get('signer',''))
+            if (str(p).casefold()!=r['path'].casefold() or not has_pkcs11_export(p) or
+                mw.pe_bits(p)!=r.get('bits') or r.get('bits') not in (32,64) or
+                mw.sha256(p)!=r['sha256']):
+                raise ValueError('File, architettura o interfaccia PKCS#11 modificati')
+            if kind!=expected or status!=r.get('status','Unknown') or signer!=r.get('signer',''):
+                raise ValueError('Stato firma modificato: eseguire una nuova ricerca')
+            if kind!='verified' and not (allow_unverified and kind in ('unsigned','unverified') and r.get('manual_eligible')):
+                raise ValueError('Firma non valida o autorizzazione esplicita assente')
+            key=str(p).casefold()
+            prior=approved.get(key)
+            if prior and prior['sha256']==r['sha256']: continue
+            row={'path':str(p),'sha256':r['sha256'],'name':mw.KNOWN.get(p.name.lower(),p.name),'signer':signer,'authenticode':status,'authorization':'verified' if kind=='verified' else 'explicit-unverified'}
+            if key not in approved and len(approved)>=256: raise ValueError('Registro pieno: rimuovere i driver non utilizzati')
+            approved[key]=row; added.append(row)
         except (OSError,ValueError,KeyError,struct.error) as e:
             skipped.append(r['path']+': '+str(e))
     if added: mw.save(list(approved.values()))

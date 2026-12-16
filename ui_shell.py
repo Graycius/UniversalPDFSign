@@ -283,7 +283,7 @@ def build_devices(app,p):
     text(p,'Se il servizio non è disponibile, usa il pulsante di ripristino. Non serve reinstallare i driver per questo errore.').pack(anchor='w')
     for heading,detail,actions in (
         ('1. Collega il dispositivo','Inserisci la carta o il token USB, poi avvia un nuovo rilevamento.',[('Rileva certificati',app.scan)]),
-        ('2. Cerca il software installato','Il programma cerca le librerie ufficiali PKCS#11 e chiede conferma prima di autorizzarle.',[('Cerca middleware',app.auto_import),('Cerca in una cartella',app.search_folder)]),
+        ('2. Cerca il software installato','Il programma cerca le librerie PKCS#11, anche senza firma digitale. Autorizza solo quelle provenienti dal produttore ufficiale.',[('Cerca middleware',app.auto_import),('Cerca in una cartella',app.search_folder)]),
         ('3. Installa il software mancante','Scegli il produttore oppure un pacchetto ufficiale già in tuo possesso.',[('Siti ufficiali dei produttori',app.portals),('Pacchetti inclusi offline',app.install_bundled),('Installer locale',app.install_local)])):
         ttk.Label(p,text=heading,style='Step.TLabel').pack(anchor='w',pady=(11,3))
         text(p,detail).pack(anchor='w')

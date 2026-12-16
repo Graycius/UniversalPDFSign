@@ -21,6 +21,13 @@ class Discovery(unittest.TestCase):
                 self.assertEqual(d.discover([(root,True,True)],{},lambda p:64)[0],[])
             with patch.object(d,'has_pkcs11_export',return_value=True):
                 self.assertEqual(len(d.discover([(root,True,True),(root,True,True)],{},lambda p:64)[0]),1)
+    def test_skip_protected_only_in_broad_search(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); protected=root/'WindowsApps'; protected.mkdir(); p=protected/'pkcs11.dll'; p.write_bytes(b'a')
+            with patch.object(d,'has_pkcs11_export',return_value=True):
+                rows,notes=d.discover([(root,True,False)],{},lambda p:64)
+                self.assertFalse(rows); self.assertIn('ignorate',notes[0])
+                self.assertEqual(len(d.discover([(protected,True,True)],{},lambda p:64)[0]),1)
     def test_limit(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); (root/'pkcs11.dll').write_bytes(b'fake')
