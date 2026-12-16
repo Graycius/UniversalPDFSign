@@ -1,4 +1,4 @@
-# Universal PDF Sign 0.9.0 — anteprima tecnica
+# Universal PDF Sign 0.9.1 — anteprima tecnica
 
 Applicazione Windows autonoma, nessun WordPress, server o database. Firma locale tramite middleware PKCS#11 (incluso AtosSCAPIPKCS11.dll della Difesa, se installato e compatibile), OpenSC, Bit4id e altri moduli ufficiali. Il broker usa un processo separato per ogni operazione, non un sandbox di sicurezza. Registrare esclusivamente driver ufficiali verificati; non vengono ridistribuiti driver proprietari. Non è un software certificato.
 
@@ -36,3 +36,6 @@ Finestra iniziale limitata all'area utilizzabile dello schermo, senza il precede
 
 ## 0.9.0 — robustezza operativa
 Registro provider limitato e verificato; applicazione desktop a istanza singola; stato batch separato dalle operazioni in background; controllo di collisioni e destinazioni prima dell'avvio; preflight del documento, delle policy DocMDP e del certificato prima della richiesta PIN, ripetuto nella firma; nessun tentativo automatico. TSA HTTP e HTTPS con consenso esplicito, HTTP non cifrato; la validazione della risposta resta crittografica. Errori IPC redatti e timeout con tentativo di terminazione dei processi figli. La separazione dei processi non è un sandbox. Dipendenze esistenti mantenute. La verifica offline non attesta revoca o qualifica eIDAS. Per la produzione restano necessari test con hardware reale, firma dell'installer, audit di dipendenze e licenze, verifica di PAdES avanzati, CAPI/CNG e firma remota. Il progetto non contiene LDAP; nessuna modifica a IPTM principale. Il workflow pubblica il pacchetto sorgente senza i vecchi installer e carica preventivamente gli oggetti LFS esistenti.
+
+## 0.9.1 — rilevamento middleware e diagnostica
+Da Dispositivi e driver scegliere Importa tutti i driver oppure Cerca in cartella per una posizione personalizzata. La ricerca controlla System32/SysWOW64, HKLM/HKCU nelle due viste, InstallLocation/DisplayIcon, directory dei produttori e Program Files; verifica export PE PKCS#11 senza caricare codice. Ricerca limitata senza junction. Le DLL non verificabili non sono importate automaticamente. Registra DLL aggiorna subito i certificati. Il loader usa il percorso assoluto e directory di ricerca Windows limitate, senza fallback al PATH. Errori di dipendenza, architettura, inizializzazione, export e worker mancanti sono distinti. Setup e ZIP dalla stessa build; vedere AUDIT-0.9.1.md. Test reali con carte proprietarie e firma Authenticode dell'applicazione non eseguiti.

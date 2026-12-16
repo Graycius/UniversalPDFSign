@@ -9,12 +9,7 @@ def b64(data): return base64.b64encode(bytes(data)).decode('ascii')
 def unb64(s): return base64.b64decode(s,validate=True)
 def load(path):
     path=mw.check_module(path)
-    if os.name=='nt':
-        import ctypes
-        if not ctypes.windll.kernel32.SetDefaultDllDirectories(0x00001000):
-            raise OSError('Secure DLL search unavailable')
-        global dll_dir
-        dll_dir=os.add_dll_directory(str(Path(path).parent))
+    mw.prepare_windows_module(path)
     lib=P.PyKCS11Lib(); lib.load(path); return lib
 def ref(lib,slot):
     t=lib.getTokenInfo(slot)

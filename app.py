@@ -13,7 +13,7 @@ def worker(req):
     return rg.request(cmd,req,timeout=240)
 class App:
     def __init__(self,root):
-        self.root=root; root.title('Universal PDF Sign 0.9.0'); fit_window(root,1100,800)
+        self.root=root; root.title('Universal PDF Sign 0.9.1'); fit_window(root,1100,800)
         self.files=[]; self.rows=[]; self.roots=[]; self.buttons=[]; self.busy=False; self.batch_active=False; self.q=queue.Queue(); self.card_state=None; self.card_inventory={'readers':[]}; self.card_status=tk.StringVar(value='Ricerca lettori PC/SC…'); self.card_job=False; self.card_q=queue.Queue()
         self.status=tk.StringVar(value='Ricerca automatica dei middleware installati.')
         style=ttk.Style(root)
@@ -49,7 +49,7 @@ class App:
         ttk.Label(dev,text='Autorizzare solo DLL ufficiali e verificate.').pack(anchor='w')
         ttk.Label(dev,textvariable=self.card_status,wraplength=950).pack(anchor='w',pady=4)
         bar=ttk.Frame(dev); bar.pack(fill='x')
-        for n,f in [('Importa tutti i driver',self.auto_import),('Registra DLL',self.add),('Rimuovi driver',self.remove),('Rileva certificati',self.scan)]: self.btn(bar,n,f).pack(side='left',padx=3)
+        for n,f in [('Importa tutti i driver',self.auto_import),('Cerca in cartella',self.search_folder),('Registra DLL',self.add),('Rimuovi driver',self.remove),('Rileva certificati',self.scan)]: self.btn(bar,n,f).pack(side='left',padx=3)
         bar2=ttk.Frame(dev); bar2.pack(fill='x',pady=4)
         self.btn(bar2,'Middleware inclusi offline',self.install_bundled).pack(side='left',padx=3)
         self.btn(bar2,'Driver mancanti / siti ufficiali',self.portals).pack(side='left',padx=3)
@@ -115,9 +115,13 @@ class App:
             if lb.curselection():
                 row=rows[lb.curselection()[0]]; d.destroy(); callback(row['path'])
         ttk.Button(area.content,text='Seleziona',command=ok).pack(pady=5)
-    def auto_import(self):
-        def done(rows):
-            lines=[]
+    def search_folder(self):
+        p=filedialog.askdirectory(title='Cartella del middleware ufficiale')
+        if p: self.auto_import(p)
+    def auto_import(self,extra=None):
+        def done(result):
+            rows,notes=result
+            lines=list(notes)
             for r in rows:
                 state='Già registrato' if r['registered'] else ('Importabile' if r['eligible'] else 'Firma non verificata')
                 lines.append(r['name']+' | '+str(r['bits'])+' bit | '+state+'\n'+r['path']+'\n'+r['signer'])
@@ -141,8 +145,12 @@ class App:
                     self.scan()
                 self.run(lambda:dm.import_batch(new),imported)
             ttk.Button(bar,text='Importa tutti i driver verificati',command=accept).pack(side='right')
-            ttk.Button(bar,text='Non importare',command=d.destroy).pack(side='right',padx=8)
-        self.run(dm.inspect_candidates,done)
+            def skip():
+                d.destroy()
+                if mw.approved(): self.scan()
+            d.protocol('WM_DELETE_WINDOW',skip)
+            ttk.Button(bar,text='Non importare',command=skip).pack(side='right',padx=8)
+        self.run(lambda:dm.inspect_candidates(extra),done)
     def portals(self):
         d=tk.Toplevel(self.root); d.title('Middleware ufficiali'); fit_window(d,650,420); d.transient(self.root)
         area=ScrollArea(d,padding=10); area.pack(fill='both',expand=True); body=area.content
@@ -210,7 +218,7 @@ class App:
         if p: self.approve(p)
     def approve(self,p):
         if not messagebox.askyesno('Driver','Verificare origine e firma Authenticode. Il driver esegue codice con i vostri privilegi.\n\n'+p+'\n\nAutorizzare?'): return
-        try: mw.approve(p); self.refresh(); self.clear()
+        try: mw.approve(p); self.refresh(); self.scan()
         except Exception as e: messagebox.showerror('Driver',str(e))
     def remove(self):
         def do(p):
@@ -224,12 +232,14 @@ class App:
             rows=[]; notes=[]
             for p in mw.approved():
                 try:
-                    for t in worker({'command':'scan','module':p['path']}):
+                    tokens=worker({'command':'scan','module':p['path']})
+                    if not tokens: notes.append(p['name']+' | '+p['path']+': DLL caricata, nessun token presente.')
+                    for t in tokens:
                         if t['note']: notes.append(p['name']+': '+t['note'])
                         for c in t['certs']:
                             if c['eligible']: rows.append({'module':p['path'],'provider':p['name'],'bits':mw.pe_bits(p['path']),'reader':t.get('reader',''),'token':t['token'],'cert':c})
                             else: notes.append(p['name']+': '+', '.join(c['reasons']))
-                except Exception as e: notes.append(p['name']+': '+str(e))
+                except Exception as e: notes.append(p['name']+' | '+p['path']+': '+str(e))
             return cd.recommend(rows,cd.readers()),notes
         def done(r):
             self.rows,notes=r

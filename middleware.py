@@ -1,7 +1,7 @@
 """Broker locale, autorizzazione esplicita del codice dei driver."""
 import hashlib, json, os, struct, tempfile
 from pathlib import Path
-VERSION='0.9.0'
+VERSION='0.9.1'
 BASE=Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'.local/share')))/'UniversalPDFSign'
 CONFIG=BASE/'providers.json'
 KNOWN={
@@ -21,43 +21,11 @@ def pe_bits(path):
         machine=struct.unpack('<H',f.read(2))[0]
         if machine not in (0x14c,0x8664): raise ValueError('Architettura non supportata')
         return 32 if machine==0x14c else 64
-def candidates():
-    if os.name!='nt': return []
-    win=Path(os.environ.get('SystemRoot',r'C:\Windows'))
-    roots=[win/'System32',win/'SysWOW64']
-    for k in ('ProgramFiles','ProgramFiles(x86)','ProgramW6432'):
-        if os.environ.get(k):
-            roots += [Path(os.environ[k])/n for n in ('OpenSC Project','OpenSC','Bit4id','Aruba','InfoCert','Namirial','SafeNet','Thales','Gemalto','Athena','IDEMIA','Oberthur','STMicroelectronics','Atos','Atos Worldline','Eviden','Ministero della Difesa','Ministero Della Difesa - S.M.D.','Poste Italiane','InfoCamere','Intesi Group','Actalis','AET Europe','SafeSign','Uanataca','Yubico','Watchdata','Feitian','Giesecke+Devrient','Tinexta InfoCert','Yubico PIV Tool','SafeNet Authentication Client','HID Global','Digital DNA','ArubaSign','GoSign','FirmaCerta','PosteCert')]
-    try:
-        import winreg
-        brands=('opensc','bit4id','atos','cmd api','smart card api','smartcard','smart card','aruba','infocert','namirial','safenet','thales','gemalto','athena','idemia','oberthur','incard','actalis','infocamere','intesi','safesign','uanataca','yubico','watchdata','feitian','giesecke')
-        for view in (winreg.KEY_WOW64_64KEY,winreg.KEY_WOW64_32KEY):
-            try:
-                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',0,winreg.KEY_READ|view) as key:
-                    for i in range(winreg.QueryInfoKey(key)[0]):
-                        try:
-                            with winreg.OpenKey(key,winreg.EnumKey(key,i)) as sub:
-                                name=str(winreg.QueryValueEx(sub,'DisplayName')[0]).lower()
-                                if not any(b in name for b in brands): continue
-                                loc=str(winreg.QueryValueEx(sub,'InstallLocation')[0]).strip('" ')
-                                if loc:
-                                    p=Path(loc)
-                                    if p.is_absolute() and p.drive and p.parent!=p: roots.append(p)
-                        except OSError: continue
-            except OSError: continue
-    except ImportError: pass
-    rows={}
-    for root in dict.fromkeys(roots):
-        if not root.is_dir(): continue
-        for folder,dirs,files in os.walk(root,followlinks=False):
-            if root.parent==win or len(Path(folder).relative_to(root).parts)>=5: dirs[:]=[]
-            for n in files:
-                if n.lower() not in KNOWN: continue
-                try:
-                    p=Path(folder,n).resolve(strict=True)
-                    rows[str(p).casefold()]={'path':str(p),'name':KNOWN[n.lower()],'bits':pe_bits(p)}
-                except (OSError,ValueError,struct.error): pass
-    return sorted(rows.values(),key=lambda x:(x['name'],x['path']))
+def candidates(extra=None,with_notes=False):
+    if os.name!='nt': return ([],[]) if with_notes else []
+    from middleware_discovery import discover,windows_roots
+    rows,notes=discover(windows_roots(extra),KNOWN,pe_bits)
+    return (rows,notes) if with_notes else rows
 def approved():
     if not CONFIG.exists(): return []
     if CONFIG.stat().st_size>2*1024*1024: raise ValueError('Registro provider troppo grande')
@@ -87,18 +55,34 @@ def remove(path):
 def check_module(path):
     p=Path(path).resolve(strict=True)
     row=next((x for x in approved() if x['path'].casefold()==str(p).casefold()),None)
-    if not row or sha256(p)!=row['sha256']: raise ValueError('Driver non autorizzato o modificato')
-    if os.name=='nt' and pe_bits(p)!=struct.calcsize('P')*8: raise ValueError('Architettura incompatibile')
+    if not row or sha256(p)!=row['sha256']:
+        from runtime_guard import MiddlewareChanged
+        raise MiddlewareChanged()
+    if os.name=='nt' and pe_bits(p)!=struct.calcsize('P')*8:
+        from runtime_guard import MiddlewareArchitecture
+        raise MiddlewareArchitecture()
     return str(p)
 _dll_dir=None
+_native_module=None
+def prepare_windows_module(path):
+    if os.name!='nt': return
+    import ctypes
+    from runtime_guard import MiddlewareDependency,MiddlewareArchitecture,MiddlewareInitialization,MiddlewareEntryPoint
+    global _dll_dir,_native_module
+    if not ctypes.windll.kernel32.SetDefaultDllDirectories(0x00001000):
+        raise MiddlewareInitialization()
+    _dll_dir=os.add_dll_directory(str(Path(path).parent))
+    try:
+        _native_module=ctypes.WinDLL(path,winmode=0x00001100)
+    except OSError as e:
+        error={126:MiddlewareDependency,193:MiddlewareArchitecture,1114:MiddlewareInitialization,127:MiddlewareEntryPoint}.get(getattr(e,'winerror',None))
+        if error: raise error() from None
+        raise
+    if not hasattr(_native_module,'C_GetFunctionList'): raise MiddlewareEntryPoint()
 def load_module(path):
     import pkcs11
     path=check_module(path)
-    if os.name=='nt':
-        import ctypes
-        if not ctypes.windll.kernel32.SetDefaultDllDirectories(0x00001000): raise OSError('Ricerca DLL sicura non disponibile')
-        global _dll_dir
-        _dll_dir=os.add_dll_directory(str(Path(path).parent))
+    prepare_windows_module(path)
     return pkcs11.lib(path)
 def token_ref(token):
     serial=token.serial

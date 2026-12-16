@@ -35,12 +35,30 @@ def read_request(stream):
         raise ValueError('Richiesta IPC non valida')
     return req
 
+class MiddlewareChanged(ValueError): pass
+class MiddlewareArchitecture(ValueError): pass
+class MiddlewareDependency(OSError): pass
+class MiddlewareInitialization(OSError): pass
+class MiddlewareEntryPoint(OSError): pass
+class MiddlewareWorkerMissing(RuntimeError): pass
+class RemoteMiddlewareError(RuntimeError):
+    def __init__(self,code):
+        self.code=code if isinstance(code,str) and code.isidentifier() and len(code)<=80 else 'Unknown'
+        super().__init__(friendly_error(self.code))
+
 def error_code(exc):
     # Never serialize arbitrary exception text, paths, PINs, requests or driver output.
-    return type(exc).__name__
+    return exc.code if isinstance(exc,RemoteMiddlewareError) else type(exc).__name__
 
 def friendly_error(code):
     return {
+        'MiddlewareChanged':'DLL modificata o non autorizzata. Registrarla nuovamente dopo verifica della provenienza.',
+        'MiddlewareArchitecture':'Architettura DLL incompatibile (32/64 bit) o dipendenza con architettura errata.',
+        'MiddlewareDependency':'DLL presente ma dipendenza non trovata (Windows 126). Riparare il middleware ufficiale; non copiare DLL casuali.',
+        'MiddlewareInitialization':'Inizializzazione DLL non riuscita (Windows 1114 o ricerca sicura indisponibile). Verificare installazione e servizi del produttore.',
+        'MiddlewareEntryPoint':'Funzione PKCS#11 o dipendenza incompatibile (Windows 127). Selezionare il modulo PKCS#11 ufficiale.',
+        'MiddlewareWorkerMissing':'Worker x86 assente. Estrarre tutto lo ZIP o reinstallare il programma completo.',
+        'OSError':'Errore di caricamento DLL o accesso al dispositivo. Verificare installazione e dipendenze del produttore.',
         'PinIncorrect':'PIN non corretto. Nessun nuovo tentativo automatico.',
         'PinLocked':'PIN bloccato. Utilizzare la procedura ufficiale del gestore.',
         'PinExpired':'PIN scaduto. Utilizzare la procedura ufficiale del gestore.',
@@ -91,7 +109,7 @@ def request(command,req,timeout=240,nested=False):
     try: result=json.loads(stdout)
     except (ValueError,UnicodeError): raise RuntimeError('Risposta middleware non valida') from None
     if not isinstance(result,dict) or type(result.get('ok')) is not bool: raise RuntimeError('Risposta middleware non valida')
-    if not result['ok']: raise RuntimeError(friendly_error(result.get('error','Unknown')))
+    if not result['ok']: raise RemoteMiddlewareError(result.get('error','Unknown'))
     if 'result' not in result: raise RuntimeError('Risposta middleware incompleta')
     return result['result']
 

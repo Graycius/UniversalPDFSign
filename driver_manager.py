@@ -2,6 +2,7 @@
 import os, json, struct, subprocess, hashlib, tempfile, urllib.request
 from pathlib import Path
 import middleware as mw
+from middleware_discovery import has_pkcs11_export
 OPENSC_URL='https://github.com/OpenSC/OpenSC/releases/download/0.27.1/OpenSC-0.27.1-Light_x64.msi'
 OPENSC_SHA='2df6fb9078c5a6fc97d221f111158cb3f887e1e3c2dbb6892f58455a7015b5b8'
 PORTALS={
@@ -20,6 +21,10 @@ PORTALS={
 }
 def signature_inventory(paths):
     if not paths or os.name!='nt': return {}
+    if len(paths)>32:
+        result={}
+        for start in range(0,len(paths),32): result.update(signature_inventory(paths[start:start+32]))
+        return result
     # Absolute native Windows PowerShell, literal paths passed via JSON stdin.
     exe=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
     script=r"""$ErrorActionPreference='Stop'
@@ -42,8 +47,8 @@ ConvertTo-Json -InputObject $rows -Compress -Depth 3
         rows=json.loads(p.stdout.decode('utf-8-sig'))
         return {r['path']:r for r in rows if isinstance(r,dict)}
     except (OSError,ValueError,TypeError,KeyError,subprocess.TimeoutExpired): return {}
-def inspect_candidates():
-    rows=mw.candidates()
+def inspect_candidates(extra=None):
+    rows,notes=mw.candidates(extra,with_notes=True)
     for r in rows:
         try: r['sha256']=mw.sha256(r['path'])
         except OSError: r['sha256']=''
@@ -54,7 +59,7 @@ def inspect_candidates():
         r.setdefault('status','Unknown'); r.setdefault('signer','')
         r['registered']=bool(r['sha256'] and old.get(r['path'].casefold(),{}).get('sha256')==r['sha256'])
         r['eligible']=bool(r['bits'] in (32,64) and r['status']=='Valid' and r['signer'] and r['sha256'])
-    return rows
+    return rows,notes
 def import_batch(rows):
     # User has approved the displayed set; pin exact bytes and recheck all signatures.
     selected=[r for r in rows if r.get('eligible') and not r.get('registered')]
@@ -65,11 +70,12 @@ def import_batch(rows):
         try:
             p=Path(r['path']).resolve(strict=True)
             s=current.get(r['path'],{})
-            if (str(p)!=r['path'] or p.name.lower() not in mw.KNOWN or
+            if (str(p)!=r['path'] or (p.name.lower() not in mw.KNOWN and not has_pkcs11_export(p)) or
                 mw.pe_bits(p) not in (32,64) or s.get('status')!='Valid' or
                 not s.get('signer') or s['signer']!=r['signer'] or mw.sha256(p)!=r['sha256']):
                 raise ValueError('File, architettura o firma modificati')
-            row={'path':str(p),'sha256':r['sha256'],'name':mw.KNOWN[p.name.lower()],'signer':r['signer']}
+            row={'path':str(p),'sha256':r['sha256'],'name':mw.KNOWN.get(p.name.lower(),p.name),'signer':r['signer']}
+            if str(p).casefold() not in approved and len(approved)>=256: raise ValueError('Registro pieno: rimuovere i driver non utilizzati')
             approved[str(p).casefold()]=row; added.append(row)
         except (OSError,ValueError,KeyError,struct.error) as e:
             skipped.append(r['path']+': '+str(e))

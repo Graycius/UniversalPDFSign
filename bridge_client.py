@@ -7,9 +7,18 @@ def uses_bridge(path):
 def bridge_cmd():
     if getattr(sys,'frozen',False):
         exe=Path(sys.executable).parent.parent/'UniversalMiddleware32'/'UniversalMiddleware32.exe'
-        if not exe.is_file(): raise RuntimeError('Worker PKCS#11 x86 assente')
+        if not exe.is_file():
+            from runtime_guard import MiddlewareWorkerMissing
+            raise MiddlewareWorkerMissing()
         return [str(exe)]
-    return [sys.executable,str(Path(__file__).with_name('raw_bridge.py'))]
+    python=sys.executable
+    if os.name=='nt' and struct.calcsize('P')!=4:
+        exe=Path(__file__).parent/'.venv32'/'Scripts'/'python.exe'
+        if not exe.is_file():
+            from runtime_guard import MiddlewareWorkerMissing
+            raise MiddlewareWorkerMissing()
+        python=str(exe)
+    return [python,str(Path(__file__).with_name('raw_bridge.py'))]
 def request(req):
     from runtime_guard import request as call
     return call(bridge_cmd(),req,timeout=180,nested=True)
