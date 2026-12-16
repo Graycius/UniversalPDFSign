@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "verified": true,
+  "source": "Graycius/IPTM",
+  "target": "Graycius/UniversalPDFSign",
+  "source_head": "e983fd15dac2f99db9825f6782eb48aaf51e1d07",
+  "history_head": "c90f13516a42f00dc41ada5b75b16a7debece54d",
+  "commits": {
+    "b76a7e7ad31e4f043020e67f98f112646b921c55": "46bd1864fda9a0b92300a85021f1157880928a98",
+    "3006656dbf460cf3a51a0b4dd283d8339b9a41e4": "4e6032b1c154ce2575679789f7dcad44551377cf",
+    "cec9871d4dcbd9b4e3d252ff51f11b27f9e480a4": "5e9345b010ba64f8d30dfe95bd24aad4d404bfd5",
+    "6174de33d364995679c02986ee2ef50b41d9a3d1": "c0869f86150f14023ebbdd3f0ca94a993ef5b8e6",
+    "c0d63d19d18d53ca2e705f06c6f0f67d8582daeb": "ba4d3e6521be7ea574dd08c742d6c1f58a35baa2",
+    "09e819ea3288f116c090f5def65599a331bd7375": "a1e3c3e658a87435039f5d1bfec1eda87d62ca20",
+    "06fe1da38822518448a9ca9d0f7cd6404a0adf89": "6ac5f5f8cd18b1a7efbc2c38342d0aeac0990706",
+    "5948186743b66fab48d25142db7d6d1be97bf2c3": "749c3919cdef967c83dc044a0d6b8a4057305a69",
+    "460d5452568e1100115d90c2a3894b3cb8ab3a71": "0ce57d3d732b64729f329fd098c5be8726349e35",
+    "094b586448a3c56d97ad9a90a45aacdf82246ffb": "b33bc355dfd5399f4ee112e61329dd5d317dd3f7",
+    "af7bd8055cf57cb3a6db101ec9703987839cde40": "a2cbec7200aa60b21baca0b2e00610069eb0a999",
+    "048c20fbdecd74052c78247a817b8aac3d42dc94": "1f1c4d25757940ef50447affb725e94dc10d7142",
+    "6b8d09552bc0a8dabc6aba2f315b63720f0c11da": "0d146343f98c4042a8e25b5a109a2e95c1d985a1",
+    "60d7be540decab237c7a9e6118403ae3c6fb98e4": "218b66b561761570b354785304951a2973e6d7c1",
+    "0b8858132a811fac824b6490657d8c6d4387ccd9": "08359397ed89c392c1e8313ad35d7c8e111d92e3",
+    "88e905976315749babd5ff8b0cb18b7ec3c0cfab": "6ae35f0bf95318d880edce09a3b85b238c2780b2",
+    "67fd1d891474bb41784816a6c8d014c8b8e457ab": "505327aa965051e1e36f78d8ad06d707146d81ff",
+    "a9e0b27435454f5429cf451815750eaa919c6404": "dc9df066af752a773d7981d8ef1cce45c1a6aa3c",
+    "2b3fec85bb57008a4d7d22e923e9f53887e7716a": "d128c5267d485c99ef2c5e3bb3efa511fc35f115",
+    "9108f6ec40c44303816d3845031def904fb29da3": "7203131347f611fe7bd2fbc77058c15993f9c696",
+    "237d1a9bc8eb32bd04af566d4811a8757dd63edd": "29c0554e007e54aabadefbe39689489c8fe87059",
+    "066e9a3ccca2aa425cf7aa06f591bbca6c6b6d9a": "0fa66d59105332c5929f34aea5b8f71247da6f1c",
+    "1239d0c6f78e664af5d234fa28901411afaecd41": "c53b70ffffe4c915858ac750a2d4f85147d740f1",
+    "1bb33b3a98b9b43c912607a6d79276868b2bcd11": "acd22c06336d2a5dee0b44c1556f7c3317406c7a",
+    "43d7fd2e327077ae8683eb43acfb29d2ccaf9ff1": "fa18c2d961cd7034776e1e01d2d1360806ddd80b",
+    "00ff4d2e3ca3a92a667dfaf63ad247c60e81532b": "bd7e253d2d73c9b9f8b48c1910dde9d25b4b1293",
+    "f2108925779a3d3b17bba36c0596c722ca7969c1": "5a53f0d32ac812842186ed86eed3ed349e1fc539",
+    "aa53c9ba9407f63a7ad3e53e61dc9e7b33e21202": "13cb3c1dd70e63df42e957cd945c2b622345dc8b",
+    "f374ebc4e6ed5a1e764ef576e4a39c4d01e09ef5": "1d1bedf133c7723c37e8a50d63ae1334624af433",
+    "98a26455b6886b3ab56234b416aa6a0e74e00a69": "384a4b96210f6ce636552132166b64a32beafe20",
+    "1c6795c934c239c7e7950994ac91acd2c8d631e7": "303faa1c25210521a5de9f7e396f830b74030cef",
+    "04a083aaa009a136218bae64befa236c7b85cbd3": "b2921237cc4b6846c854bf0575f2a2b31b59da78",
+    "d98b2be56ce600981b5db9d30f36b485a7645928": "5d8f105fbc56e60853cd710bb85756592d098e83",
+    "f37ad572461745dbb05530f0c890dee7d3f34858": "b710534833fda072a529dbe9dcdd43c371424e04",
+    "e983fd15dac2f99db9825f6782eb48aaf51e1d07": "c90f13516a42f00dc41ada5b75b16a7debece54d"
+  },
+  "tags": {
+    "universal-pdf-sign-v0.2.0": {
+      "original": "6174de33d364995679c02986ee2ef50b41d9a3d1",
+      "migrated": "c0869f86150f14023ebbdd3f0ca94a993ef5b8e6"
+    },
+    "universal-pdf-sign-v0.3.0": {
+      "original": "09e819ea3288f116c090f5def65599a331bd7375",
+      "migrated": "a1e3c3e658a87435039f5d1bfec1eda87d62ca20"
+    },
+    "universal-pdf-sign-v0.4.0": {
+      "original": "06fe1da38822518448a9ca9d0f7cd6404a0adf89",
+      "migrated": "6ac5f5f8cd18b1a7efbc2c38342d0aeac0990706"
+    },
+    "universal-pdf-sign-v0.6.0": {
+      "original": "094b586448a3c56d97ad9a90a45aacdf82246ffb",
+      "migrated": "b33bc355dfd5399f4ee112e61329dd5d317dd3f7"
+    },
+    "universal-pdf-sign-v0.7.0": {
+      "original": "af7bd8055cf57cb3a6db101ec9703987839cde40",
+      "migrated": "a2cbec7200aa60b21baca0b2e00610069eb0a999"
+    },
+    "universal-pdf-sign-v0.8.0": {
+      "original": "6b8d09552bc0a8dabc6aba2f315b63720f0c11da",
+      "migrated": "0d146343f98c4042a8e25b5a109a2e95c1d985a1"
+    },
+    "universal-pdf-sign-v0.9.0": {
+      "original": "88e905976315749babd5ff8b0cb18b7ec3c0cfab",
+      "migrated": "6ae35f0bf95318d880edce09a3b85b238c2780b2"
+    },
+    "universal-pdf-sign-v0.9.1": {
+      "original": "9108f6ec40c44303816d3845031def904fb29da3",
+      "migrated": "7203131347f611fe7bd2fbc77058c15993f9c696"
+    },
+    "universal-pdf-sign-v1.0.0": {
+      "original": "066e9a3ccca2aa425cf7aa06f591bbca6c6b6d9a",
+      "migrated": "0fa66d59105332c5929f34aea5b8f71247da6f1c"
+    },
+    "universal-pdf-sign-v1.0.1": {
+      "original": "1bb33b3a98b9b43c912607a6d79276868b2bcd11",
+      "migrated": "acd22c06336d2a5dee0b44c1556f7c3317406c7a"
+    },
+    "universal-pdf-sign-v1.0.2": {
+      "original": "00ff4d2e3ca3a92a667dfaf63ad247c60e81532b",
+      "migrated": "bd7e253d2d73c9b9f8b48c1910dde9d25b4b1293"
+    },
+    "universal-pdf-sign-v1.0.5": {
+      "original": "98a26455b6886b3ab56234b416aa6a0e74e00a69",
+      "migrated": "384a4b96210f6ce636552132166b64a32beafe20"
+    },
+    "universal-pdf-sign-v1.1.0": {
+      "original": "04a083aaa009a136218bae64befa236c7b85cbd3",
+      "migrated": "b2921237cc4b6846c854bf0575f2a2b31b59da78"
+    },
+    "universal-pdf-sign-v1.1.1": {
+      "original": "f37ad572461745dbb05530f0c890dee7d3f34858",
+      "migrated": "b710534833fda072a529dbe9dcdd43c371424e04"
+    }
+  },
+  "releases": [
+    {
+      "tag": "universal-pdf-sign-v0.2.0",
+      "assets": {
+        "UniversalPDFSign-0.2.0-Setup.exe": "0b91c9c4fb44943a8ea4c354abfa02ade4fd800e5b3e9f88707f9340d8cc47f9",
+        "UniversalPDFSign-0.2.0-Setup.exe.sha256": "d3c8f7f6fdc1fd1b993efbe978cb192bebe3141b6b9014025f37e59c71d7c792"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.2.0",
+      "source_release_id": 478081599,
+      "target_release_id": 484674504
+    },
+    {
+      "tag": "universal-pdf-sign-v0.3.0",
+      "assets": {
+        "UniversalPDFSign-0.3.0-Setup.exe": "45561bfae66dd24d4d4d0cb3472ea1bf367db1b07f7cb1a68ef3816b898e585e",
+        "UniversalPDFSign-0.3.0-Setup.exe.sha256": "69368a5904df0a7af00e90b0390613f07f3a5a334375ab6b8ece7ed94654b7bb"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.3.0",
+      "source_release_id": 478094798,
+      "target_release_id": 484676598
+    },
+    {
+      "tag": "universal-pdf-sign-v0.4.0",
+      "assets": {
+        "manifest.json": "0434f3156773b1ea3bc9e74625354947df880f501a8ae2f19b2c434f9cbae59d",
+        "UniversalPDFSign-0.4.0-Setup.exe": "7906cef9c47ca235c3af160ff42ab91e50ec9ff4291aa70b8e7d00ca30b1f4c2",
+        "UniversalPDFSign-0.4.0-Setup.exe.sha256": "632ca581ffe99b1c3d14a02ff55dbbcdc4535f8e0e1fb72549de44b10bc895ba"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.4.0",
+      "source_release_id": 478099309,
+      "target_release_id": 484676746
+    },
+    {
+      "tag": "universal-pdf-sign-v0.6.0",
+      "assets": {
+        "manifest.json": "5c2bc041bef198b79a6d9caf176d392c00fb6002fb99cc48bca6ae1c80598c95",
+        "UniversalPDFSign-0.6.0-Setup.exe": "da2a8cc17580917e1f96332cd695c8a935722dbe377fb80df0396a81ca2035d5",
+        "UniversalPDFSign-0.6.0-Setup.exe.sha256": "30cf1d1429a15aa7ffcff568144840af29fbde4edf975ec181cfd0224c0e6bf7"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.6.0",
+      "source_release_id": 478117402,
+      "target_release_id": 484676929
+    },
+    {
+      "tag": "universal-pdf-sign-v0.7.0",
+      "assets": {
+        "manifest.json": "51fdc651dca67667437b137c66eff685aa8dcbf41f57e29666c8de8c025eb37a",
+        "UniversalPDFSign-0.7.0-Setup.exe": "6a7ce01b45deb7f831137a0c3b16da05315ed40d22e75c56ebb640c153bded43",
+        "UniversalPDFSign-0.7.0-Setup.exe.sha256": "c26b4ff1aba0f964f4023cc0227806babc2c6e1ad052362f0728d12121cf4da6"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.7.0",
+      "source_release_id": 478145139,
+      "target_release_id": 484677137
+    },
+    {
+      "tag": "universal-pdf-sign-v0.8.0",
+      "assets": {
+        "manifest.json": "2d612fdb3c4d1c336327ff4f21b9fdbf2e213516e0ef65937a572496d467851e",
+        "UniversalPDFSign-0.8.0-Setup.exe": "9f7ccca276d80e6a842fec2fe027d879380125697feca2f11b7316fdf17f5201",
+        "UniversalPDFSign-0.8.0-Setup.exe.sha256": "3e9e88067dc5257657670046fb8edb2048e8a1570b2763ba8eb35ee5fba8a966"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.8.0",
+      "source_release_id": 478192496,
+      "target_release_id": 484677368
+    },
+    {
+      "tag": "universal-pdf-sign-v0.9.0",
+      "assets": {
+        "manifest.json": "bfa7e56b4420eaf7675bfee3261ec932a487d5f0b29e01a80e51700a90dfbddb",
+        "UniversalPDFSign-0.9.0-Portable.zip": "290cb1a458fc5eed59a1f3471604a22e9359b63626ac9fa60865aa354557740e",
+        "UniversalPDFSign-0.9.0-Portable.zip.sha256": "68f7884afe0c2c9efdd2d8737f00b87790777682fe92719e31d03a004c981c82",
+        "UniversalPDFSign-0.9.0-Setup.exe": "166864a29db682d83fdfd524c32cb93225d52d6845fbd73afc38feb8c29be41f",
+        "UniversalPDFSign-0.9.0-Setup.exe.sha256": "c13c4f2d398e822d24a27e33aeacee1f86562e580fcd84e8bed2b59817f899a7",
+        "UniversalPDFSign-0.9.0-sorgenti.zip": "368eaeba04af0218f5e6c76850d59980121c1b02425cd8f95ed42702b9628c71"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.9.0",
+      "source_release_id": 478218915,
+      "target_release_id": 484677613
+    },
+    {
+      "tag": "universal-pdf-sign-v0.9.1",
+      "assets": {
+        "manifest.json": "e422df231a58b4422989c479c778f6e04282de29f60f9ca035c06e96eb39ac64",
+        "UniversalPDFSign-0.9.1-Portable.zip": "ba37f29ef0f4be2e41071123d028fb2d4d42a2d83be4e1bb07cf7eda4d753338",
+        "UniversalPDFSign-0.9.1-Portable.zip.sha256": "ea3f2a887f9df1ea17e6a33d63acf37d71cd66969e1be40954b082df967348d3",
+        "UniversalPDFSign-0.9.1-Setup.exe": "323445f64e81f4972df8aa966a3c86490a76ad183f6b62ea9604a35716794b0d",
+        "UniversalPDFSign-0.9.1-Setup.exe.sha256": "a0d1db12ea9ffe9d2125dcaa746a5a04bf01406b67c4d9a642356ac368283070",
+        "UniversalPDFSign-0.9.1-sorgenti.zip": "a33138c4daa7935d2881d8613ee11fa04d8777318a1b1de5c4f89cb9c2989957"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.9.1",
+      "source_release_id": 484520336,
+      "target_release_id": 484678037
+    },
+    {
+      "tag": "universal-pdf-sign-v1.0.0",
+      "assets": {
+        "manifest.json": "05230bc3f6a03fce8cd8c0235fed92818ade2884609af76c988d8661687a6683",
+        "UniversalPDFSign-1.0.0-Portable.zip": "467b84fa57f289335ba8be2f428002ae04c0b2b34f845b5840d9c97587f06162",
+        "UniversalPDFSign-1.0.0-Portable.zip.sha256": "e91b68bfd4f0f0e23653472def31cca09971a5098c4753dbb727123186d5a81b",
+        "UniversalPDFSign-1.0.0-Setup.exe": "0e325339760632517f094cc1cf08ce479b83f885add6b2efcf3d2cff6197e30c",
+        "UniversalPDFSign-1.0.0-Setup.exe.sha256": "9a1c8d53c6616f196b49992b8ce40815523eb29f0718b351b8c37052e3387015",
+        "UniversalPDFSign-1.0.0-sorgenti.zip": "8e930a5d7c6461df83883e3c2c5d73a2bd93bf124af38af6769e5cc4df0a8538"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v1.0.0",
+      "source_release_id": 484540748,
+      "target_release_id": 484678477
+    },
+    {
+      "tag": "universal-pdf-sign-v1.0.1",
+      "assets": {
+        "manifest.json": "90c94e37959ad698b7a0d7b4341f6d1287a3d7c227dbe202be008d2eaa900ec7",
+        "UniversalPDFSign-1.0.1-Portable.zip": "39f31daabccd45c30549aa47fa1f71bf845e207523316db2c1907f9dd216b506",
+        "UniversalPDFSign-1.0.1-Portable.zip.sha256": "b61d51299d1fe91b2e868acb9d3b84ae264cd4267d5aa7387a158839847a3778",
+        "UniversalPDFSign-1.0.1-Setup.exe": "85c95ea1e746d73e95e837bfa1504add2b7b77ccbf853ee4c36d62a391479b16",
+        "UniversalPDFSign-1.0.1-Setup.exe.sha256": "46af51088830f07f9215bc9c5add2edb2b0a87c597b53dc36b394fb328b39564",
+        "UniversalPDFSign-1.0.1-sorgenti.zip": "0541daeecc44426c02cd3b88c169906a238b099a88d74decddb42f93044d6091"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v1.0.1",
+      "source_release_id": 484552701,
+      "target_release_id": 484678832
+    },
+    {
+      "tag": "universal-pdf-sign-v1.0.2",
+      "assets": {
+        "manifest.json": "f158ab8736a0c64abd2753f25dc8a23025f8a072b910f3c7d2e31b5bff175e44",
+        "UniversalPDFSign-1.0.2-Portable.zip": "995aa9ec12e15e922d179d2e97aa8e53559fe9360480f90e61eae6f2d355687c",
+        "UniversalPDFSign-1.0.2-Portable.zip.sha256": "6cf9802ce2b8ec805ef6a04292963855ac26d0636f658dda931dbed8dfbddd97",
+        "UniversalPDFSign-1.0.2-Setup.exe": "2326119e798bacc67db34d5f3eadff82ae8b95c7f421b74091893dcc96127281",
+        "UniversalPDFSign-1.0.2-Setup.exe.sha256": "a4008a55e5eda3e0accea7955c40e7196e0c87f3ab6d22779d91693553f47d69",
+        "UniversalPDFSign-1.0.2-sorgenti.zip": "87c8bd515e81fcc2a2231c9cd70f4ccbb7e3b24cec9161de709b759787dd5cb2"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v1.0.2",
+      "source_release_id": 484566071,
+      "target_release_id": 484679144
+    },
+    {
+      "tag": "universal-pdf-sign-v1.0.5",
+      "assets": {
+        "manifest.json": "1cdf2789cb1b7ac1608d0ccc580c15b977de1359e0eaa2a3c618a2dabb84defe",
+        "UniversalPDFSign-1.0.5-Portable.zip": "5cd1f8088e9a1a1e042153c7372e14de164b616dcad50d8417b10392527f9856",
+        "UniversalPDFSign-1.0.5-Portable.zip.sha256": "b909e07dcfd94c18715a6d1f9f98ba7eaa189e3c6236ed15428f2aa8db6cf1bb",
+        "UniversalPDFSign-1.0.5-Setup.exe": "160d0296e5d35896c6dc1ca2b53e479755363980a827b9248d00dba7714618b1",
+        "UniversalPDFSign-1.0.5-Setup.exe.sha256": "a4539a97bc159df6483860d1f32b928c4bb228ec78eb5753de07aaacbd9c8abd",
+        "UniversalPDFSign-1.0.5-sorgenti.zip": "3d576d4dedb0d17cce0796b2cb7c7ce144febf4f40313375a83f171f17e7e945"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v1.0.5",
+      "source_release_id": 484606799,
+      "target_release_id": 484679540
+    },
+    {
+      "tag": "universal-pdf-sign-v1.1.0",
+      "assets": {
+        "manifest.json": "e8ed715f4a6fcfd74bad163ccd79531e57f85d46a9daa0697867af19e2f43fc8",
+        "UniversalPDFSign-1.1.0-Portable.zip": "7d04a273aa5f4006078179ecb6557f3ca87a6b025cfd06c021dda0b82e6eef4a",
+        "UniversalPDFSign-1.1.0-Portable.zip.sha256": "92501ced25e1d1f8f756a0d6a5a4572c5bf4bd2633b92ffbf4812e502648b4eb",
+        "UniversalPDFSign-1.1.0-Setup.exe": "a77da11aa377462326dba63508d84569ce68c27bdf07ac7c7b5745665229af1a",
+        "UniversalPDFSign-1.1.0-Setup.exe.sha256": "eda3e0ab4219d3f300c376055ead9e5eed73f3ef15ca5901cf55bbd78fafe80e",
+        "UniversalPDFSign-1.1.0-sorgenti.zip": "7d8efd2ad20c9fa20b5a6b1bc8cbd6a5c158d847807540838a694c84875bd16c"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v1.1.0",
+      "source_release_id": 484617755,
+      "target_release_id": 484679994
+    },
+    {
+      "tag": "universal-pdf-sign-v1.1.1",
+      "assets": {
+        "manifest.json": "5dc2a4c9459f431d1e5c2913baee59138e2139bb820ad789845045f6d182c469",
+        "UniversalPDFSign-1.1.1-Portable.zip": "2a08ddc29692b784c5a08c162d2f5b9986159222c62d27ec1cdd26f9df8b0353",
+        "UniversalPDFSign-1.1.1-Portable.zip.sha256": "ebf916b2dac1f03d31c8f395b1e54a4a444c015816dcb8731d49c5864c2c8ebd",
+        "UniversalPDFSign-1.1.1-Setup.exe": "1a48cbc364ee6c1f19864fc501eed0488835a048f0d42e5d4340f75c30bafe72",
+        "UniversalPDFSign-1.1.1-Setup.exe.sha256": "a912d3db10c21628dc3dc5d15bdf2216a5d11311a156ddff5c65acd77f28221e",
+        "UniversalPDFSign-1.1.1-sorgenti.zip": "2f781c42a25304722d78114a0d85ac9a866e3fa768c852c2d71d5c77ceace3be"
+      },
+      "original_url": "https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v1.1.1",
+      "source_release_id": 484627395,
+      "target_release_id": 484680378
+    }
+  ],
+  "summary": {
+    "commits": 35,
+    "tags": 14,
+    "releases": 14,
+    "assets": 64
+  },
+  "workflow_relocation": "docs/archive/workflows",
+  "run_id": "49783813699"
+}
