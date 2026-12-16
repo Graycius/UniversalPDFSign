@@ -51,14 +51,42 @@ def make_zip(root,out,name):
     finally: temp.unlink(missing_ok=True)
     out.with_suffix('.zip.sha256').write_text(f'{digest(out)}  {out.name}\n',encoding='ascii')
     return rows
+FULL_MSIS=frozenset(('OpenSC-0.27.1-Light_x64.msi','OpenSC-0.27.1_x64.msi',
+                     'OpenSC-0.27.1_x86.msi','OpenSC-0.27.1-Light_x86.msi',
+                     'yubico-piv-tool-2.7.3-win64.msi','yubico-piv-tool-2.7.3-win32.msi'))
+def validate_drivers(root,require_full=False):
+    drivers=Path(root)/'drivers'
+    manifest=json.loads((drivers/'manifest.json').read_text(encoding='utf-8-sig'))
+    if not isinstance(manifest,list): raise RuntimeError('Invalid driver manifest')
+    profile=json.loads((drivers/'distribution.json').read_text(encoding='utf-8-sig'))
+    names=[r['file'] for r in manifest]
+    if len(set(names))!=len(names) or not set(names)<=FULL_MSIS: raise RuntimeError('Unexpected driver inventory')
+    if set(names)!=set(profile['installers']): raise RuntimeError('Driver manifest and profile mismatch')
+    if require_full or profile['profile']=='full':
+        if profile['profile']!='full' or set(names)!=FULL_MSIS: raise RuntimeError('Full distribution missing a middleware')
+        for n in ('opensc-0.27.1.tar.gz','yubico-piv-tool-2.7.3.tar.gz','DRIVER-LICENSES.txt'):
+            if not (drivers/n).is_file() or not (drivers/n).stat().st_size: raise RuntimeError('Missing source or notice: '+n)
+    for r in manifest:
+        if not r.get('signer') or digest(drivers/r['file'])!=r['sha256']: raise RuntimeError('Driver integrity mismatch: '+r['file'])
+    for row in profile['files']:
+        name=row['file']
+        if not isinstance(name,str) or Path(name).name!=name: raise RuntimeError('Invalid inventory path')
+        p=drivers/name
+        if p.stat().st_size!=row['bytes'] or digest(p)!=row['sha256']: raise RuntimeError('Inventory integrity mismatch: '+name)
+    return profile['profile'],names
 def main():
-    name='UniversalPDFSign-1.1.2-Portable'
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--require-full',action='store_true')
+    args=parser.parse_args()
+    profile,installers=validate_drivers(Path('package'),args.require_full)
+    name='UniversalPDFSign-1.1.3-Portable'
     out=Path('dist')/(name+'.zip')
     rows=make_zip(Path('package'),out,name)
-    setup=Path('dist/UniversalPDFSign-1.1.2-Setup.exe')
+    setup=Path('dist/UniversalPDFSign-1.1.3-Setup.exe')
     baseline={'setup':120929724,'portable':145595251}
     current={'setup':setup.stat().st_size,'portable':out.stat().st_size}
-    report={'baseline_1.1.1_bytes':baseline,'current_bytes':current,
+    report={'distribution':profile,'middleware_installers':installers,'baseline_1.1.1_bytes':baseline,'compact_1.1.2_bytes':{'setup':56778838,'portable':81914464},'current_bytes':current,
             'change_percent':{k:round((current[k]/baseline[k]-1)*100,2) for k in baseline},
             'payload_bytes':sum(r['size'] for r in rows.values()),'payload_files':len(rows),
             'files':rows}

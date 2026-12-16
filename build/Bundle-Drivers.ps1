@@ -1,4 +1,4 @@
-param([switch]$FullDrivers)
+param([switch]$FullDrivers = $true)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $dest = Join-Path (Get-Location) 'package\drivers'
@@ -21,38 +21,38 @@ $manifest += @{name='OpenSC 0.27.1 Light x64';file=$name;sha256=$hash;signer=$s.
 # Full installers, where available; on x64 the official OpenSC x64 installer
 # may already provide both architectures. Do not install competing variants automatically.
 if ($FullDrivers) {
-$release = Invoke-RestMethod 'https://api.github.com/repos/OpenSC/OpenSC/releases/tags/0.27.1'
-foreach ($variant in @('OpenSC-0.27.1_x64.msi','OpenSC-0.27.1_x86.msi','OpenSC-0.27.1-Light_x86.msi')) {
-  try {
-    $asset = @($release.assets | Where-Object { $_.name -eq $variant })
-    if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Official digest missing" }
-    $h = $asset[0].digest.Substring(7)
+  # Exact official OpenSC 0.27.1 asset digests. Never silently omit a full-bundle component.
+  $variants = [ordered]@{
+    'OpenSC-0.27.1_x64.msi' = '88ea45e848063ff5f3594a457b7f023223472eae9c9c543f8035f7689bb7b319'
+    'OpenSC-0.27.1_x86.msi' = '266e1cc593922814a695951f9f39cafe22d9334ab5e5aa96b607bd045a9dfe49'
+    'OpenSC-0.27.1-Light_x86.msi' = 'e3cc46e14bc3c49054f974928440f748039d142855690766e997f2567c461bce'
+  }
+  foreach ($variant in $variants.Keys) {
+    $h = $variants[$variant]
     $v = Get-VerifiedFile ($base+$variant) $variant $h
     $vs = Get-AuthenticodeSignature -LiteralPath $v
-    if ($vs.Status -ne 'Valid' -or $vs.SignerCertificate.Subject -ne $s.SignerCertificate.Subject) { throw 'Publisher mismatch' }
+    if ($vs.Status -ne 'Valid' -or $vs.SignerCertificate.Subject -ne $s.SignerCertificate.Subject) { throw "OpenSC publisher mismatch: $variant" }
     $manifest += @{name=$variant;file=$variant;sha256=$h;signer=$vs.SignerCertificate.Subject;source=$base+$variant}
-  } catch {
-    Remove-Item (Join-Path $dest $variant) -Force -ErrorAction SilentlyContinue
-    Write-Warning ("OpenSC variant excluded: "+$variant+" "+$_.Exception.Message)
   }
-}
-# Optional additional open-source middleware: fail closed on invalid/missing publisher signature.
-$yb = 'https://developers.yubico.com/yubico-piv-tool/Releases/'
-$yn = 'yubico-piv-tool-2.7.3-win64.msi'
-$ys = 'yubico-piv-tool-2.7.3.tar.gz'
-try {
-  Invoke-WebRequest -Uri ($yb+$yn) -OutFile (Join-Path $dest $yn)
-  $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $dest $yn)
-  if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|,\s*)(O|CN)=Yubico(\s|,|$)') { throw 'Yubico publisher not verified' }
+  $yb = 'https://developers.yubico.com/yubico-piv-tool/Releases/'
+  $ys = 'yubico-piv-tool-2.7.3.tar.gz'
   Invoke-WebRequest -Uri ($yb+$ys) -OutFile (Join-Path $dest $ys)
-  $manifest += @{name='Yubico PIV Tool 2.7.3 x64';file=$yn;sha256=(Get-FileHash (Join-Path $dest $yn) -Algorithm SHA256).Hash.ToLower();signer=$sig.SignerCertificate.Subject;source=$yb+$yn}
-} catch {
-  Remove-Item (Join-Path $dest $yn),(Join-Path $dest $ys) -Force -ErrorAction SilentlyContinue
-  Write-Warning ('Yubico not bundled: '+$_.Exception.Message)
-}
+  if ((Get-Item (Join-Path $dest $ys)).Length -le 0) { throw 'Yubico corresponding source missing' }
+  foreach ($yn in @('yubico-piv-tool-2.7.3-win64.msi','yubico-piv-tool-2.7.3-win32.msi')) {
+    $piv = Join-Path $dest $yn
+    Invoke-WebRequest -Uri ($yb+$yn) -OutFile $piv
+    $sig = Get-AuthenticodeSignature -LiteralPath $piv
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|,\s*)(O|CN)=Yubico(\s|,|$)') { throw "Yubico publisher not verified: $yn" }
+    $manifest += @{name=$yn;file=$yn;sha256=(Get-FileHash $piv -Algorithm SHA256).Hash.ToLower();signer=$sig.SignerCertificate.Subject;source=$yb+$yn}
+  }
+  if ($manifest.Count -ne 6) { throw 'Full middleware inventory incomplete' }
+  Write-Host 'Full distribution: all six verified official MSI packages, corresponding source and notices.'
 } else {
   Write-Host 'Compact distribution: OpenSC Light x64 and matching source only. Other official drivers remain available separately.'
 }
 ConvertTo-Json -InputObject @($manifest) -Depth 4 | Set-Content -Encoding utf8 (Join-Path $dest 'manifest.json')
+$profile = if ($FullDrivers) { 'full' } else { 'compact' }
+$inventory = @{profile=$profile;installers=@($manifest | ForEach-Object {$_.file});files=@(Get-ChildItem -LiteralPath $dest -File | ForEach-Object { @{file=$_.Name;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower();bytes=$_.Length} })}
+ConvertTo-Json -InputObject $inventory -Depth 5 | Set-Content -Encoding utf8 (Join-Path $dest 'distribution.json')
 Copy-Item 'build\DRIVER-LICENSES.txt' $dest
 Get-Content (Join-Path $dest 'manifest.json')

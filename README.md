@@ -1,4 +1,4 @@
-# Universal PDF Sign 1.1.2 — anteprima tecnica
+# Universal PDF Sign 1.1.3 — anteprima tecnica
 
 **Autore e sviluppatore: Vito Strano.**
 
@@ -72,3 +72,6 @@ Zoom 50–400% rispetto alla pagina adattata, scorrimento indipendente, limiti p
 
 ## 1.1.2 — distribuzione compatta
 Autore Vito Strano in Guida, README, proprietà EXE e Setup. Compressione senza perdita: Inno Setup LZMA2/ultra solid, ZIP Deflate 9, UPX esplicitamente disabilitato. I driver e le librerie non vengono ricompressi internamente. La distribuzione compatta include OpenSC Light x64 ufficiale e relativo sorgente verificato; le varianti Full/x86 e Yubico restano opzionali: scaricare dal produttore tramite Dispositivi, oppure compilare con `build/Build-Windows.ps1 -FullDrivers`. Questa scelta riduce i pacchetti ridondanti ma può richiedere un download separato su postazioni offline. Restano entrambi i worker e le licenze/sorgenti di terzi. Build pulita, verifica SHA-256 di tutti i file nello ZIP e rapporto dimensioni rispetto alla release 1.1.1. Nessuna percentuale di risparmio è attestata prima della CI Windows. I binari generati sono distribuiti tramite Releases, non duplicati nel ramo main.
+
+## 1.1.3 — distribuzione completa predefinita
+La build Windows e la CI pubblicano la distribuzione completa: OpenSC 0.27.1 Full e Light x86/x64, Yubico PIV Tool 2.7.3 x86/x64, sorgenti e avvisi di licenza. Gli MSI sono originali, non modificati, controllati via Authenticode e SHA-256; per OpenSC gli hash sono fissati agli asset ufficiali, per Yubico registrati dopo la verifica del firmatario. La build completa si interrompe se manca un pacchetto o non supera i controlli. Installare solo il middleware adatto, dalla sezione Dispositivi / Pacchetti inclusi. Nessun driver viene installato automaticamente; i middleware proprietari restano esterni. Compressione LZMA2/ultra e ZIP Deflate 9, UPX disattivato. La variante compatta rimane compilabile con `-FullDrivers:$false`; non viene pubblicata come release completa. Il report riporta profilo, sei MSI e dimensioni effettive. La 1.1.2 compatta rimane disponibile per rollback. Autore Vito Strano.

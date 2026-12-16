@@ -171,7 +171,7 @@ def bundled_packages():
     if not manifest.is_file(): return []
     entries=json.loads(manifest.read_text(encoding='utf-8-sig'))
     if not isinstance(entries,list): entries=[entries]
-    return [dict(e,path=str(root/e['file'])) for e in entries if e.get('file') in ('OpenSC-0.27.1-Light_x64.msi','OpenSC-0.27.1_x64.msi','OpenSC-0.27.1_x86.msi','OpenSC-0.27.1-Light_x86.msi','yubico-piv-tool-2.7.3-win64.msi')]
+    return [dict(e,path=str(root/e['file'])) for e in entries if e.get('file') in ('OpenSC-0.27.1-Light_x64.msi','OpenSC-0.27.1_x64.msi','OpenSC-0.27.1_x86.msi','OpenSC-0.27.1-Light_x86.msi','yubico-piv-tool-2.7.3-win64.msi','yubico-piv-tool-2.7.3-win32.msi')]
 def verify_installer(path,expected=None):
     p=Path(path).resolve(strict=True)
     if p.suffix.lower() not in ('.msi','.exe'): raise ValueError('Selezionare un installer ufficiale MSI o EXE')

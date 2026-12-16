@@ -1,4 +1,4 @@
-param([switch]$FullDrivers)
+param([switch]$FullDrivers = $true)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 function Run-Python { & $script:Python @args; if ($LASTEXITCODE -ne 0) { throw "Python exit $LASTEXITCODE" } }
