@@ -1,0 +1,7 @@
+pyHanko[pkcs11,etsi,async-http]==0.38.2
+defusedxml==0.7.1
+python-pkcs11~=0.9.3
+pypdfium2>=4.30,<6
+Pillow>=11,<14
+
+pefile==2024.8.26
