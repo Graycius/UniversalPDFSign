@@ -15,102 +15,70 @@ class App:
     def __init__(self,root):
         self.root=root; root.title('Universal PDF Sign '+mw.VERSION); fit_window(root,1100,800)
         self.files=[]; self.rows=[]; self.roots=[]; self.buttons=[]; self.busy=False; self.batch_active=False; self.q=queue.Queue(); self.card_state=None; self.card_inventory={'readers':[]}; self.card_status=tk.StringVar(value='Ricerca lettori PC/SC…'); self.card_job=False; self.card_q=queue.Queue()
-        self.status=tk.StringVar(value='Ricerca automatica dei middleware installati.')
+        self.status=tk.StringVar(value='Ricerca dei certificati disponibili…')
         self.last_report=''; self.last_inventory=''; self.scan_notes=''
         self.eu_mode=tk.BooleanVar(value=True); self.eu_scope=tk.StringVar(value='IT'); self.eu_status=tk.StringVar(value='Liste UE non ancora sincronizzate')
-        style=ttk.Style(root)
-        if 'vista' in style.theme_names(): style.theme_use('vista')
-        style.configure('TButton',padding=(10,6)); style.configure('Treeview',rowheight=27); style.configure('TNotebook.Tab',padding=(15,9))
-        style.configure('Primary.TButton',font=('Segoe UI',11,'bold'),padding=(16,9))
+        self.version=mw.VERSION
         self.profile=tk.StringVar(value='B-B'); self.tsa=tk.StringVar(); self.online=tk.BooleanVar(); self.protected=tk.BooleanVar(); self.visible=tk.BooleanVar(value=True)
-        self.scroll=ScrollArea(root,padding=16); self.scroll.pack(fill='both',expand=True)
-        outer=self.scroll.content
-        ttk.Label(outer,text='Universal PDF Sign',font=('Segoe UI',22,'bold')).pack(anchor='w')
-        ttk.Label(outer,text='Firma e verifica documenti PDF • Windows / PKCS#11 • Anteprima tecnica').pack(anchor='w')
-        nav=ttk.Frame(outer); nav.pack(fill='x',pady=(12,3))
-        tabs=ttk.Notebook(outer); tabs.pack(fill='both',expand=True,pady=6); self.tabs=tabs
-        sign=ttk.Frame(tabs,padding=14); dev=ttk.Frame(tabs,padding=14); val=ttk.Frame(tabs,padding=14)
-        for i,(f,n) in enumerate([(sign,'Firma PDF'),(val,'Verifica e fiducia'),(dev,'Dispositivi e driver')]):
-            tabs.add(f,text=n)
-            self.btn(nav,n,lambda index=i:tabs.select(index)).pack(side='left',padx=(0,5))
-        root.bind('<Control-Key-1>',lambda e:tabs.select(0)); root.bind('<Control-Key-2>',lambda e:tabs.select(1)); root.bind('<Control-Key-3>',lambda e:tabs.select(2))
-        root.bind('<Control-o>',lambda e:self.pick() if not self.busy and not self.batch_active else None)
-        root.bind('<F5>',lambda e:self.scan())
-        root.bind('<Control-Shift-V>',lambda e:self.start_verify() if not self.busy and not self.batch_active else None)
-        root.bind('<F1>',lambda e:messagebox.showinfo('Guida tastiera','Ctrl+1 Firma, Ctrl+2 Verifica, Ctrl+3 Dispositivi, Ctrl+O Aggiungi PDF, Ctrl+Shift+V Verifica, F5 Rileva certificati. Tab e Shift+Tab per spostare il focus.',parent=self.root))
-        ttk.Label(sign,text='Ctrl+O: aggiungi PDF  •  F5: rileva certificati  •  F1: guida tastiera',wraplength=700).pack(anchor='w')
-        ttk.Label(sign,text='1. Scegli i documenti',font=('Segoe UI',12,'bold')).pack(anchor='w')
-        docbar=ttk.Frame(sign); docbar.pack(fill='x',pady=3)
-        self.btn(docbar,'Aggiungi PDF…',self.pick).pack(side='left')
-        self.btn(docbar,'Rimuovi selezionati',self.remove_files).pack(side='left',padx=4)
-        self.btn(docbar,'Svuota elenco',lambda:self.set_files([])).pack(side='left')
-        doc_frame,self.docs=with_scroll(sign,tk.Listbox,height=4,selectmode='extended'); doc_frame.pack(fill='x',pady=5)
-        docbar2=ttk.Frame(sign); docbar2.pack(fill='x')
-        self.btn(docbar2,'Apri PDF selezionato',self.preview).pack(side='left')
-        self.btn(docbar2,'Sposta su',lambda:self.move_file(-1)).pack(side='left',padx=3)
-        self.btn(docbar2,'Sposta giù',lambda:self.move_file(1)).pack(side='left')
-        ttk.Label(sign,text='2. Scegli il certificato di firma',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,0))
-        tree_frame,self.tree=with_scroll(sign,ttk.Treeview,columns=('token','provider','owner','issuer','expiry'),show='headings',selectmode='browse',height=6)
-        for c,n,w in [('token','Dispositivo',160),('provider','Middleware',150),('owner','Titolare',230),('issuer','Emittente',230),('expiry','Scadenza',100)]: self.tree.heading(c,text=n); self.tree.column(c,width=w)
-        tree_frame.pack(fill='both',expand=True,pady=6); self.btn(sign,'Rileva certificati',self.scan).pack(anchor='w')
-        ttk.Label(sign,text='3. Imposta la firma',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(8,0))
-        opts=ttk.Frame(sign); opts.pack(fill='x',pady=5); opts.columnconfigure(1,weight=1)
-        ttk.Label(opts,text='Profilo').grid(row=0,column=0,sticky='w'); ttk.Combobox(opts,textvariable=self.profile,values=('B-B','B-T','B-LT','B-LTA'),state='readonly',width=12).grid(row=0,column=1,sticky='w')
-        self.profile_hint=tk.StringVar(value='Firma PDF standard, senza marca temporale.')
-        ttk.Label(opts,textvariable=self.profile_hint,wraplength=550).grid(row=3,column=0,columnspan=2,sticky='w')
-        self.profile.trace_add('write',lambda *_:self.profile_changed())
-        ttk.Label(opts,text='TSA HTTP/HTTPS').grid(row=1,column=0,sticky='w'); self.tsa_entry=ttk.Entry(opts,textvariable=self.tsa,state='disabled'); self.tsa_entry.grid(row=1,column=1,sticky='ew')
-        ttk.Checkbutton(opts,text='Firma visibile',variable=self.visible).grid(row=2,column=0,sticky='w')
-        ttk.Label(opts,text='Scegli una pagina qualsiasi e posiziona la firma sull’anteprima PDF.').grid(row=2,column=1,sticky='w')
-        ttk.Checkbutton(sign,text='PIN su lettore (se supportato)',variable=self.protected).pack(anchor='w')
-        ttk.Label(sign,text='Un PIN e una conferma per documento. Originali mai sovrascritti.').pack(anchor='w')
-        self.btn(sign,'4. Continua e firma…',self.start_sign).pack(anchor='e',pady=8)
-        self.buttons[-1].configure(style='Primary.TButton')
-        ttk.Label(dev,text='Autorizzare solo DLL ufficiali e verificate.').pack(anchor='w')
-        ttk.Label(dev,textvariable=self.card_status,wraplength=950).pack(anchor='w',pady=4)
-        ttk.Label(dev,text='1. Rileva e autorizza i middleware',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,4))
-        bar=ttk.Frame(dev); bar.pack(fill='x')
-        for n,f in [('Importa tutti i driver',self.auto_import),('Cerca in cartella',self.search_folder),('Registra DLL',self.add),('Rimuovi driver',self.remove),('Rileva certificati',self.scan)]: self.btn(bar,n,f).pack(side='left',padx=3)
-        ttk.Label(dev,text='2. Installa o ripara i driver',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,4))
-        bar2=ttk.Frame(dev); bar2.pack(fill='x',pady=4)
-        self.btn(bar2,'Middleware inclusi offline',self.install_bundled).pack(side='left',padx=3)
-        self.btn(bar2,'Driver mancanti / siti ufficiali',self.portals).pack(side='left',padx=3)
-        self.btn(bar2,'Installa pacchetto ufficiale locale',self.install_local).pack(side='left',padx=3)
-        ttk.Label(dev,text='3. Diagnostica e percorsi avanzati',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,4))
-        bar3=ttk.Frame(dev); bar3.pack(fill='x',pady=4)
-        self.btn(bar3,'Scarica OpenSC ufficiale',self.install_opensc).pack(side='left')
-        self.btn(bar3,'Esporta diagnostica',self.export_diagnostics).pack(side='left',padx=3)
-        self.btn(bar3,'Ripristina registro',self.restore_registry).pack(side='left',padx=3)
-        self.btn(bar3,'Versioni / ripristino',lambda:webbrowser.open('https://github.com/Graycius/IPTM/releases')).pack(side='left',padx=3)
-        depbar=ttk.Frame(dev); depbar.pack(fill='x',pady=4)
-        self.btn(depbar,'Aggiungi cartella dipendenze DLL',self.add_dependency).pack(side='left')
-        self.btn(depbar,'Rimuovi cartelle dipendenze',self.remove_dependency).pack(side='left',padx=4)
-        log_frame,self.log=with_scroll(dev,tk.Text,state='disabled',wrap='word',height=12,width=70); log_frame.pack(fill='both',expand=True,pady=8)
-        ttk.Label(val,text='1. Fonte di fiducia',font=('Segoe UI',12,'bold')).pack(anchor='w')
-        ttk.Checkbutton(val,text='Usa Trusted List ufficiali UE/SEE (verifica online)',variable=self.eu_mode).pack(anchor='w',pady=4)
-        eurow=ttk.Frame(val); eurow.pack(fill='x')
-        ttk.Label(eurow,text='Territorio (IT = Italia, ALL = UE/SEE)').pack(side='left')
-        from eu_trust import EU_TERRITORIES
-        ttk.Combobox(eurow,textvariable=self.eu_scope,values=('IT','ALL',*sorted(EU_TERRITORIES-{'IT'})),state='readonly',width=7).pack(side='left',padx=5)
-        self.btn(eurow,'Aggiorna liste UE',self.sync_eu).pack(side='left')
-        ttk.Label(val,textvariable=self.eu_status,wraplength=750).pack(anchor='w',pady=5)
-        ttk.Label(val,text='La verifica europea non equivale a una certificazione della firma; le liste incomplete o scadute sono segnalate.',wraplength=720).pack(anchor='w')
-        ttk.Label(val,text='Fiducia manuale / firma LT-LTA',font=('Segoe UI',11,'bold')).pack(anchor='w',pady=(8,2))
-        self.btn(val,'Seleziona ancore PEM/DER (fiducia manuale)',self.pick_roots).pack(anchor='w')
-        self.rootlabel=ttk.Label(val,text='Nessuna ancora selezionata'); self.rootlabel.pack(anchor='w')
-        ttk.Checkbutton(val,text='Autorizzo rete per revoca e validazione (LT/LTA)',variable=self.online).pack(anchor='w')
-        ttk.Label(val,text='2. Verifica e salva il rapporto',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,2))
-        verifybar=ttk.Frame(val); verifybar.pack(fill='x')
-        self.btn(verifybar,'Verifica PDF…',self.start_verify).pack(side='left')
-        self.btn(verifybar,'Rimuovi ancore',self.clear_roots).pack(side='left',padx=3)
-        self.btn(verifybar,'Esporta rapporto',self.export_report).pack(side='left')
-        report_frame,self.report=with_scroll(val,tk.Text,state='disabled',wrap='word',height=12,width=70); report_frame.pack(fill='both',expand=True,pady=8)
-        ttk.Label(outer,textvariable=self.status,wraplength=950).pack(anchor='w')
-        self.progress=ttk.Progressbar(outer,mode='indeterminate',length=260); self.progress.pack(fill='x',pady=4)
+        self.step=0
+        import ui_shell
+        ui_shell.build(self,root)
         root.after(100,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); self.refresh()
-        if len(sys.argv)>1 and Path(sys.argv[1]).is_file() and Path(sys.argv[1]).suffix.lower()=='.pdf': self.set_files([sys.argv[1]])
-        root.after(350,self.auto_import)
+        if len(sys.argv)>1 and Path(sys.argv[1]).is_file() and Path(sys.argv[1]).suffix.lower()=='.pdf':
+            self.set_files([sys.argv[1]]); self.navigate('sign')
+        root.after(350,self.scan)
         root.after(1000,self.watch_cards)
+    def navigate(self,page):
+        self.tabs.select(self.pages[page][0])
+        scroll=self.pages[page][1]
+        scroll.canvas.yview_moveto(0); scroll.canvas.xview_moveto(0)
+    def open_sign(self):
+        self.navigate('sign'); self.show_step(0); self.pick()
+    def open_verify(self):
+        self.navigate('verify'); self.start_verify()
+    def release_page(self): webbrowser.open('https://github.com/Graycius/IPTM/releases')
+    def switch_theme(self):
+        from ui_shell import apply_theme
+        apply_theme(self.root,self.native_theme.get())
+        for _,scroll in self.pages.values():
+            scroll.canvas.configure(background=ttk.Style(self.root).lookup('TFrame','background') or '#f0f0f0')
+    def sync_verify_mode(self):
+        self.eu_mode.set(self.verify_mode.get()=='eu')
+        if self.verify_mode.get()=='manual': self.toggle_verify_advanced(True)
+    def update_ui(self):
+        self.file_count.set(str(len(self.files)))
+        self.cert_count.set(str(len(self.rows)))
+        selected=self.tree.selection() if hasattr(self,'tree') else ()
+        chosen=None
+        if selected:
+            try: chosen=self.rows[int(selected[0])]
+            except (ValueError,IndexError): pass
+        if chosen:
+            c=chosen['cert']; name=c['subject']
+            self.cert_summary.set('Selezionato: '+name+' | '+chosen['provider']+' | scadenza '+c['expires'][:10])
+        else: self.cert_summary.set('Nessun certificato selezionato. Collega il dispositivo e premi Rileva certificati.')
+        self.review_summary.set(f'Documenti: {len(self.files)}\n'+self.cert_summary.get()+'\nProfilo: '+self.profile.get()+' | Firma '+('visibile' if self.visible.get() else 'invisibile'))
+        if hasattr(self,'next_button'):
+            blocked=self.busy or self.batch_active
+            self.back_button.configure(state='disabled' if blocked or self.step==0 else 'normal')
+            self.next_button.configure(state='disabled' if blocked or (self.step==0 and not self.files) or (self.step==1 and not chosen) or (self.step==2 and (not self.files or not chosen)) else 'normal')
+    def show_step(self,index):
+        if self.busy or self.batch_active: return
+        self.step=max(0,min(2,index))
+        for panel in self.steps: panel.pack_forget()
+        self.steps[self.step].pack(fill='both',expand=True)
+        self.step_var.set(('Passaggio 1 di 3  —  Documenti','Passaggio 2 di 3  —  Certificato','Passaggio 3 di 3  —  Conferma')[self.step])
+        self.next_button.configure(text=('Avanti: certificato','Avanti: conferma','Continua e firma…')[self.step])
+        self.scroll.canvas.yview_moveto(0); self.scroll.canvas.xview_moveto(0)
+        self.update_ui()
+        if self.next_button.cget('state')!='disabled': self.next_button.focus_set()
+    def next_step(self):
+        if self.busy or self.batch_active: return
+        if self.step==0:
+            if self.files: self.show_step(1)
+        elif self.step==1:
+            if self.tree.selection(): self.show_step(2)
+        else: self.start_sign()
     def btn(self,p,n,f):
         b=ttk.Button(p,text=n,command=f); self.buttons.append(b); return b
     def write(self,w,t):
@@ -124,6 +92,7 @@ class App:
         self.root.destroy()
     def set_buttons(self):
         for b in self.buttons: b.configure(state='disabled' if self.busy or self.batch_active else 'normal')
+        self.update_ui()
     def finish_batch(self,summary):
         self.batch_active=False; self.set_buttons(); self.status.set(summary)
     def run(self,fn,done):
@@ -144,6 +113,7 @@ class App:
             self.set_buttons()
             self.status.set('Pronto' if not e else 'Operazione non riuscita')
             if e:
+                if self.verify_summary.get()=='Verifica in corso…': self.verify_summary.set('Verifica non conclusa. Riprova o usa il controllo offline.')
                 if self.batch_active: self.finish_batch('Firma interrotta; i PDF già completati sono conservati.')
                 messagebox.showerror('Universal PDF Sign',e,parent=self.root)
             else:
@@ -312,7 +282,8 @@ class App:
         def do(p):
             if messagebox.askyesno('Rimuovi','Rimuovere il driver dal registro?'): mw.remove(p); self.refresh(); self.scan()
         self.dialog_select(mw.approved(),'Driver registrati',do)
-    def clear(self): self.rows=[]; self.tree.delete(*self.tree.get_children())
+    def clear(self):
+        self.rows=[]; self.tree.delete(*self.tree.get_children()); self.update_ui()
     def scan(self):
         if self.busy or self.batch_active: return
         self.clear()
@@ -340,13 +311,16 @@ class App:
             for i,x in enumerate(self.rows):
                 c=x['cert']; t=x['token']; self.tree.insert('', 'end',iid=str(i),values=(x['matched_reader'] or t['model'] or t['label'],x['provider']+' ('+str(x['bits'])+' bit)',c['subject'],c['issuer'],c['expires'][:10]))
             if len(self.rows)==1: self.tree.selection_set('0'); self.tree.focus('0')
+            self.update_ui()
             self.scan_notes='\n'.join(notes)
             self.refresh(self.scan_notes or ('Nessun certificato di firma leggibile. Collegare il dispositivo o aprire Dispositivi e driver.' if not self.rows else 'Certificati individuati tramite Windows o PKCS#11.'))
             self.status.set(str(len(self.rows))+' opzioni di firma; scegliere il driver se più di uno. Qualifica non attestata')
         self.run(task,done)
+        if self.busy: self.status.set('Ricerca certificati e dispositivi…')
     def set_files(self,files):
         self.files=list(files); self.docs.delete(0,'end')
         for f in self.files: self.docs.insert('end',f)
+        self.update_ui()
     def pick(self):
         p=filedialog.askopenfilenames(filetypes=[('PDF','*.pdf')])
         if p: self.set_files(list(dict.fromkeys(self.files+list(p))))
@@ -380,7 +354,9 @@ class App:
         self.export_text('Universal PDF Sign '+mw.VERSION+'\n'+self.scan_notes+'\n'+self.last_inventory,'Esporta diagnostica (percorsi e produttori)')
     def preview(self):
         s=self.docs.curselection()
-        if s and os.name=='nt': os.startfile(self.files[s[0]])
+        if s and os.name=='nt':
+            try: os.startfile(self.files[s[0]])
+            except OSError as e: messagebox.showerror('Apri PDF',str(e),parent=self.root)
     def pick_roots(self):
         p=filedialog.askopenfilenames(filetypes=[('Certificati','*.pem *.cer *.crt *.der'),('Tutti','*.*')])
         if p and messagebox.askyesno('Fiducia manuale','Autorizzare questi certificati come ancore di fiducia? Non equivale alla lista eIDAS.'):
@@ -413,7 +389,11 @@ class App:
             self.finish_batch(f'{reason} — {len(completed)}/{len(plan)} PDF salvati')
         def next_file(i=0):
             if i>=len(plan):
-                stop('Firma completata'); messagebox.showinfo('Firma',f'{len(completed)} PDF firmati e verificati. Originali conservati.',parent=self.root); return
+                stop('Firma completata')
+                if messagebox.askyesno('Firma completata',f'{len(completed)} PDF firmati e verificati. Originali conservati.\nAprire la cartella dei PDF firmati?',parent=self.root) and os.name=='nt':
+                    try: os.startfile(folder)
+                    except OSError as e: messagebox.showerror('Cartella',str(e),parent=self.root)
+                return
             src,dest=plan[i]
             try:
                 from pdf_engine import MAX_PDF
@@ -451,9 +431,9 @@ class App:
     def start_verify(self):
         p=filedialog.askopenfilename(filetypes=[('PDF','*.pdf')])
         if not p: return
-        roots=list(self.roots); online=self.online.get(); eu=self.eu_mode.get(); scope=self.eu_scope.get()
+        roots=list(self.roots) if self.verify_mode.get()=='manual' else []; online=self.online.get() if self.verify_mode.get()=='manual' else False; eu=self.verify_mode.get()=='eu'; scope=self.eu_scope.get()
         if eu and not messagebox.askyesno('Verifica UE','Autorizzare collegamenti alle liste ufficiali e ai servizi di revoca? Il documento resta locale.',parent=self.root): return
-        self.last_report=''; self.write(self.report,'Verifica in corso…')
+        self.last_report=''; self.verify_summary.set('Verifica in corso…'); self.write(self.report,'Verifica in corso…')
         def done(rows):
             from datetime import datetime,timezone
             parts=[p,'Verifica tecnica, non rapporto qualificato.',datetime.now(timezone.utc).isoformat()]
@@ -462,6 +442,9 @@ class App:
             for row in rows:
                 if 'eu_result' in row:
                     parts.append(row['field']+' — AdES UE: '+row['eu_result']+'\nCertificato: '+row.get('eu_certificate','non conclusivo')+' | Tipo: '+row.get('eu_type','')+'\nCopertura: '+str(row.get('eu_scope',{})))
+            if not rows: self.verify_summary.set('Nessuna firma incorporata nel PDF.')
+            elif any(r.get('error') or not r.get('intact') or not r.get('valid') or r.get('docmdp_ok') is False for r in rows): self.verify_summary.set('Attenzione: almeno una firma non valida o non conclusiva. Leggi il rapporto.')
+            else: self.verify_summary.set(f'{len(rows)} firme con integrità crittografica verificata. Fiducia e qualifica: vedere il rapporto.')
             self.last_report='\n\n'.join(parts)
             self.write(self.report,self.last_report)
         self.run(lambda:worker({'command':'eu_verify','source':p,'scope':scope} if eu else {'command':'verify','source':p,'roots':roots,'online':online}),done)

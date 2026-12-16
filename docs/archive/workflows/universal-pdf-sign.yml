@@ -25,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dependency-audit-1.0.1
+          name: dependency-audit-1.0.2
           path: dependency-audit.json
           if-no-files-found: warn
   integration:
@@ -69,6 +69,15 @@ jobs:
           PYTHONPATH=. python -m unittest discover -s tests -p test_preview.py -v
           PYTHONPATH=. python -m unittest discover -s tests -p test_runtime_guard.py -v
           PYTHONPATH=. xvfb-run -a -s '-screen 0 1024x768x24' python tests/ui_scroll_smoke.py
+      - name: Capture actual application UI with demonstration data
+        continue-on-error: true
+        run: PYTHONPATH=. xvfb-run -a -s '-screen 0 1280x900x24' python tests/capture_ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-ui-screenshots-1.0.2
+          path: ui-screenshots/
+          if-no-files-found: warn
   build:
     needs: [integration, dependency-audit]
     runs-on: windows-2022
@@ -111,7 +120,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: eu-trust-live-1.0.1
+          name: eu-trust-live-1.0.2
           path: dist/eu-trust-live.json
           if-no-files-found: warn
       - name: Inspect Windows UI Automation accessibility tree
@@ -121,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: accessibility-uia-1.0.1
+          name: accessibility-uia-1.0.2
           path: dist/accessibility-uia.json
           if-no-files-found: warn
       - name: Create and validate portable ZIP
@@ -131,7 +140,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: UniversalPDFSign-1.0.1-Windows-x64-UNVALIDATED
+          name: UniversalPDFSign-1.0.2-Windows-x64-UNVALIDATED
           path: |
             dist/*Setup.exe
             dist/*Portable.zip
@@ -144,17 +153,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'universal-pdf-sign-v1.0.1'
+          $tag = 'universal-pdf-sign-v1.0.2'
           gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Existing release is immutable; recover its verified installer instead of rebuilding' }
-          $exe = 'dist/UniversalPDFSign-1.0.1-Setup.exe'
+          $exe = 'dist/UniversalPDFSign-1.0.2-Setup.exe'
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$sha  UniversalPDFSign-1.0.1-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-1.0.1-Setup.exe.sha256'
-          $source = 'dist/UniversalPDFSign-1.0.1-sorgenti.zip'
+          "$sha  UniversalPDFSign-1.0.2-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-1.0.2-Setup.exe.sha256'
+          $source = 'dist/UniversalPDFSign-1.0.2-sorgenti.zip'
           $tracked = @(git ls-files | Where-Object { $_ -notmatch '(?i)\.(exe|zip)(\.sha256)?$' })
           git archive --format=zip --output=$source $env:GITHUB_SHA -- @tracked
           if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
-          gh release create $tag $source $exe 'dist/UniversalPDFSign-1.0.1-Setup.exe.sha256' 'dist/UniversalPDFSign-1.0.1-Portable.zip' 'dist/UniversalPDFSign-1.0.1-Portable.zip.sha256' 'package/drivers/manifest.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 1.0.1 - Windows x64' --notes 'Anteprima tecnica 1.0.1: PKCS#11 x86/x64, Windows CAPI/CNG, test software nativi, diagnosi, report e recupero registro. Driver proprietari non inclusi. Installer non firmato; hardware reale e qualifica eIDAS non attestati.'
+          gh release create $tag $source $exe 'dist/UniversalPDFSign-1.0.2-Setup.exe.sha256' 'dist/UniversalPDFSign-1.0.2-Portable.zip' 'dist/UniversalPDFSign-1.0.2-Portable.zip.sha256' 'package/drivers/manifest.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 1.0.2 - Windows x64' --notes 'Anteprima tecnica 1.0.2: nuova Home, firma guidata, verifica semplificata, PKCS#11 x86/x64, Windows CAPI/CNG, Trusted List UE, diagnostica e recupero registro. Driver proprietari non inclusi. Installer non firmato; hardware reale e qualifica eIDAS non attestati.'
           if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,assets,isPrerelease
@@ -162,7 +171,7 @@ jobs:
       - name: Save exact installer and portable ZIP in build folder
         shell: pwsh
         run: |
-          $exe = 'UniversalPDFSign-1.0.1-Setup.exe'
+          $exe = 'UniversalPDFSign-1.0.2-Setup.exe'
           git fetch origin universal-pdf-sign
           if ($LASTEXITCODE -ne 0) { throw 'Fetch failed' }
           $head = (git rev-parse origin/universal-pdf-sign).Trim()
@@ -195,7 +204,7 @@ jobs:
             git lfs fsck
             if ($LASTEXITCODE -ne 0) { throw 'LFS integrity check failed' }
           }
-          $zip = 'UniversalPDFSign-1.0.1-Portable.zip'
+          $zip = 'UniversalPDFSign-1.0.2-Portable.zip'
           Copy-Item "dist/$zip" "build/$zip" -Force
           Copy-Item "dist/$zip.sha256" "build/$zip.sha256" -Force
           $zhash = (Get-FileHash "build/$zip" -Algorithm SHA256).Hash.ToLower()
@@ -212,7 +221,7 @@ jobs:
             $pointer = (git show ":build/$zip") -join "\n"
             if ($LASTEXITCODE -ne 0 -or $pointer -notmatch [regex]::Escape("oid sha256:$zhash")) { throw 'Portable LFS digest mismatch' }
           }
-          git commit -m 'Add verified Universal PDF Sign 1.0.1 setup and portable ZIP to build'
+          git commit -m 'Add verified Universal PDF Sign 1.0.2 setup and portable ZIP to build'
           if ($LASTEXITCODE -ne 0) { throw 'Installer commit failed' }
           git lfs fsck
           if ($LASTEXITCODE -ne 0) { throw 'Committed LFS integrity check failed' }

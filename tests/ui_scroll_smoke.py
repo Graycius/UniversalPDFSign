@@ -32,23 +32,57 @@ class ScrollUI(unittest.TestCase):
         area.reveal(end); self.layout()
         self.assertGreater(area.canvas.yview()[0],0)
     def test_main_small_window(self):
-        with patch.object(App,'auto_import'),patch.object(App,'watch_cards'):
+        with patch.object(App,'scan'),patch.object(App,'watch_cards'):
             app=App(self.root)
             self.root.geometry('640x420'); self.layout()
-            self.assertLess(app.scroll.canvas.yview()[1],1)
-            btn=next(b for b in app.buttons if 'Continua e firma' in b.cget('text'))
+            app.navigate('sign'); app.show_step(2); self.layout()
+            btn=app.next_button
             app.scroll.canvas.yview_moveto(1); app.scroll.canvas.xview_moveto(1); self.layout()
-            top=app.scroll.canvas.winfo_rooty(); bottom=top+app.scroll.canvas.winfo_height()
+            top=self.root.winfo_rooty(); bottom=top+self.root.winfo_height()
+            self.assertTrue(btn.winfo_ismapped())
             self.assertGreaterEqual(btn.winfo_rooty(),top-1)
             self.assertLessEqual(btn.winfo_rooty()+btn.winfo_height(),bottom+1)
     def test_keyboard_navigation(self):
-        with patch.object(App,'auto_import'),patch.object(App,'watch_cards'):
+        with patch.object(App,'scan'),patch.object(App,'watch_cards'):
             app=App(self.root); self.layout()
             self.root.focus_force(); self.layout()
             self.root.event_generate('<Control-Key-2>'); self.layout()
-            self.assertEqual(app.tabs.index(app.tabs.select()),1)
+            self.assertEqual(app.tabs.select(),str(app.pages['verify'][0]))
             self.root.event_generate('<Control-Key-3>'); self.layout()
-            self.assertEqual(app.tabs.index(app.tabs.select()),2)
+            self.assertEqual(app.tabs.select(),str(app.pages['devices'][0]))
+    def test_guided_signing_and_advanced(self):
+        with patch.object(App,'scan'),patch.object(App,'watch_cards'):
+            app=App(self.root); self.layout()
+            self.assertEqual(app.tabs.select(),str(app.pages['home'][0]))
+            app.navigate('sign'); self.layout()
+            self.assertEqual(app.step,0)
+            self.assertEqual(str(app.next_button.cget('state')),'disabled')
+            app.set_files(['example.pdf']); app.next_step(); self.layout()
+            self.assertEqual(app.step,1)
+            self.assertEqual(str(app.next_button.cget('state')),'disabled')
+            app.rows=[{'cert':{'subject':'Test','expires':'2027-01-01'},'provider':'Windows CNG'}]
+            app.tree.insert('','end',iid='0',values=('Windows','CNG','Test','Test','2027-01-01'))
+            app.tree.selection_set('0'); app.update_ui(); app.next_step(); self.layout()
+            self.assertEqual(app.step,2)
+            self.assertEqual(str(app.next_button.cget('state')),'normal')
+            self.assertEqual(app.tsa_entry.winfo_ismapped(),0)
+            app.toggle_sign_advanced(True); self.layout()
+            self.assertTrue(app.tsa_entry.winfo_ismapped())
+            app.profile.set('B-T')
+            self.assertEqual(str(app.tsa_entry.cget('state')),'normal')
+            app.busy=True; app.set_buttons()
+            self.assertEqual(str(app.next_button.cget('state')),'disabled')
+            app.busy=False; app.set_buttons()
+            self.assertEqual(str(app.next_button.cget('state')),'normal')
+            app.show_step(0); self.layout()
+            self.assertEqual(str(app.back_button.cget('state')),'disabled')
+    def test_offline_verify_does_not_authorise_network(self):
+        with patch.object(App,'scan'),patch.object(App,'watch_cards'):
+            app=App(self.root); app.verify_mode.set('offline'); app.sync_verify_mode()
+            app.online.set(True); app.roots=['some.pem']; requests=[]
+            with patch('app.filedialog.askopenfilename',return_value='example.pdf'),patch('app.worker',side_effect=lambda r:requests.append(r) or []),patch.object(app,'run',side_effect=lambda fn,done:done(fn())):
+                app.start_verify()
+            self.assertEqual(requests,[{'command':'verify','source':'example.pdf','roots':[],'online':False}])
     def test_preview_small_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'three.pdf'
