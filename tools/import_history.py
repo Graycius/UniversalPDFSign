@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One-time, resumable import of only Universal PDF Sign history and releases."""
-import base64, hashlib, json, os, re, subprocess, sys, tempfile
+import base64, hashlib, json, os, re, subprocess, sys, tempfile, time
+from urllib.parse import quote
 from pathlib import Path
 
 SOURCE="Graycius/IPTM"
@@ -40,6 +41,8 @@ def assets_by_name(items):
             raise RuntimeError("Unsafe or duplicate asset name")
         result[n]=a
     return result
+def release_by_id(repo,release_id):
+    return json.loads(out("gh","api","repos/"+repo+"/releases/"+str(release_id)))
 def find_release(repo,tag):
     rows=[r for r in pages("repos/"+repo+"/releases?per_page=100") if r["tag_name"]==tag]
     if len(rows)>1: raise RuntimeError("Duplicate release: "+tag)
@@ -194,23 +197,22 @@ def copy_release(r,work,tags):
             if expected!=manifest[n[:-7]]: raise RuntimeError("Original checksum mismatch: "+n)
     dst=find_release(TARGET,tag)
     if dst is None:
-        notes=folder/"migration-notes.md"
-        notes.write_text((r.get("body") or "")+"\n\nOriginal release: "+r["html_url"]+
-                         "\nOriginal publication: "+str(r.get("published_at"))+
-                         "\nOriginal commit: "+tags[tag]["original"]+"\n",encoding="utf-8")
-        args=["gh","release","create",tag,"--repo",TARGET,"--verify-tag","--draft","--latest=false",
-              "--title",r.get("name") or tag,"--notes-file",str(notes)]
-        if r["prerelease"]: args.append("--prerelease")
-        call(*args)
-        dst=find_release(TARGET,tag)
+        body=(r.get("body") or "")+"\n\nOriginal release: "+r["html_url"]+"\nOriginal publication: "+str(r.get("published_at"))+"\nOriginal commit: "+tags[tag]["original"]+"\n"
+        payload={"tag_name":tag,"name":r.get("name") or tag,"body":body,
+                 "draft":True,"prerelease":r["prerelease"],"make_latest":"false"}
+        response=call("gh","api","-X","POST","repos/"+TARGET+"/releases","--input","-",capture=True,input_text=json.dumps(payload))
+        dst=json.loads(response.stdout)
+        if dst.get("tag_name")!=tag: raise RuntimeError("Draft tag mismatch")
     if dst is None: raise RuntimeError("New draft not found")
     existing=assets_by_name(dst["assets"])
     if set(existing)-set(src): raise RuntimeError("Destination has unrelated assets: "+tag)
     missing=set(src)-set(existing)
     if missing and not dst["draft"]: raise RuntimeError("Published destination release is incomplete")
+    release_id=dst["id"]
     for n in sorted(missing):
-        call("gh","release","upload",tag,str(folder/n),"--repo",TARGET)
-    dst=find_release(TARGET,tag)
+        endpoint="https://uploads.github.com/repos/"+TARGET+"/releases/"+str(release_id)+"/assets?name="+quote(n,safe="")
+        call("gh","api","-X","POST","-H","Content-Type: application/octet-stream",endpoint,"--input",str(folder/n))
+    dst=release_by_id(TARGET,release_id)
     remote=assets_by_name(dst["assets"])
     if set(remote)!=set(src): raise RuntimeError("Release asset names differ")
     for n,a in remote.items():
@@ -219,10 +221,11 @@ def copy_release(r,work,tags):
         if get_asset(TARGET,a,folder/("verified-"+n))!=manifest[n]:
             raise RuntimeError("Destination asset bytes differ: "+n)
     if dst["draft"] and not r["draft"]:
-        call("gh","release","edit",tag,"--repo",TARGET,"--draft=false","--latest=false")
+        response=call("gh","api","-X","PATCH","repos/"+TARGET+"/releases/"+str(release_id),"--input","-",capture=True,input_text=json.dumps({"draft":False,"make_latest":"false"}))
+        if json.loads(response.stdout).get("draft") is not False: raise RuntimeError("Release not published")
     import shutil
     shutil.rmtree(folder)
-    final=find_release(TARGET,tag)
+    final=release_by_id(TARGET,release_id)
     if final is None or (not r["draft"] and final["draft"]): raise RuntimeError("Destination release not published: "+tag)
     return {"tag":tag,"assets":manifest,"original_url":r["html_url"],"source_release_id":r["id"],"target_release_id":final["id"]}
 def main():
