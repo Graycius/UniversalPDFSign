@@ -1,5 +1,5 @@
 """Static, bounded middleware discovery. No candidate code is executed."""
-import os,stat,struct
+import os,stat,struct,time
 from pathlib import Path
 VENDORS=('opensc','bit4id','atos','cmd api','scapi','smart card','smartcard','aruba','infocert','namirial','safenet','thales','gemalto','athena','idemia','oberthur','incard','actalis','infocamere','intesi','safesign','uanataca','yubico','watchdata','feitian','giesecke','eviden','difesa','postecert','poste italiane','digital dna','gosign','firmacerta','hid global','aet europe','cardos','siemens','stmicroelectronics','cryptovision','identiv','omnikey','dike','firma digitale')
 MAX_DIRS=20000
@@ -65,7 +65,7 @@ def has_pkcs11_export(path):
     finally:
         if pe is not None: pe.close()
 def discover(roots,known,pe_bits):
-    found={}; visited=set(); errors=[]; count=0; dirs_count=0; limited=False
+    found={}; visited=set(); errors=[]; count=0; dirs_count=0; limited=False; deadline=time.monotonic()+45
     def warn(msg):
         if len(errors)<20: errors.append(msg)
     for root,deep,specific in roots:
@@ -78,13 +78,13 @@ def discover(roots,known,pe_bits):
             if key in visited:
                 dirs[:]=[]; continue
             visited.add(key); dirs_count+=1
-            if dirs_count>MAX_DIRS:
+            if dirs_count>MAX_DIRS or time.monotonic()>deadline:
                 limited=True; break
             if not deep or len(folder.relative_to(root).parts)>=9: dirs[:]=[]
             else: dirs[:]=sorted((d for d in dirs if not reparse(folder/d)),key=lambda d:(not vendor(d),d.casefold()))
             for name in files:
                 count+=1
-                if count>MAX_FILES:
+                if count>MAX_FILES or time.monotonic()>deadline:
                     limited=True; break
                 if not name.casefold().endswith('.dll') or not (specific or vendor(folder) or possible_name(name,known)): continue
                 try:
@@ -104,7 +104,10 @@ def discover(roots,known,pe_bits):
 def windows_roots(extra=None):
     win=Path(os.environ.get('SystemRoot',r'C:\Windows'))
     roots=[(win/'System32',False,False),(win/'SysWOW64',False,False)]
-    if extra: roots.insert(0,(Path(extra),True,True))
+    if extra:
+        p=local_path(extra)
+        if p is None: raise ValueError('Selezionare una cartella locale specifica')
+        return [(p,True,True)]
     for p in registry_roots(): roots.append((p,True,True))
     broad=[]
     for k in ('ProgramW6432','ProgramFiles','ProgramFiles(x86)','ProgramData','LOCALAPPDATA','APPDATA'):

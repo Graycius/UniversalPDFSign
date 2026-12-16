@@ -1,5 +1,5 @@
 """Local process coordination and bounded, non-secret IPC errors."""
-import contextlib, json, os, signal, subprocess, sys
+import contextlib, json, os, signal, subprocess, sys, threading, queue, time
 from pathlib import Path
 MAX_REQUEST=1024*1024
 MAX_REPLY=16*1024*1024
@@ -35,6 +35,10 @@ def read_request(stream):
         raise ValueError('Richiesta IPC non valida')
     return req
 
+class PinLocked(ValueError): pass
+class ProtectedPathUnsupported(ValueError): pass
+class NativeCertificateMissing(ValueError): pass
+class NativeProviderError(RuntimeError): pass
 class MiddlewareChanged(ValueError): pass
 class MiddlewareArchitecture(ValueError): pass
 class MiddlewareDependency(OSError): pass
@@ -52,6 +56,9 @@ def error_code(exc):
 
 def friendly_error(code):
     return {
+        'NativeCertificateMissing':'Certificato Windows non più disponibile. Rilevare nuovamente i certificati.',
+        'NativeProviderError':'Windows o il provider ha rifiutato la firma. Controllare il dispositivo. Nessun tentativo automatico.',
+        'InvalidSignature':'La firma prodotta non corrisponde al certificato selezionato. Nessun PDF salvato.',
         'MiddlewareChanged':'DLL modificata o non autorizzata. Registrarla nuovamente dopo verifica della provenienza.',
         'MiddlewareArchitecture':'Architettura DLL incompatibile (32/64 bit) o dipendenza con architettura errata.',
         'MiddlewareDependency':'DLL presente ma dipendenza non trovata (Windows 126). Riparare il middleware ufficiale; non copiare DLL casuali.',
@@ -59,6 +66,7 @@ def friendly_error(code):
         'MiddlewareEntryPoint':'Funzione PKCS#11 o dipendenza incompatibile (Windows 127). Selezionare il modulo PKCS#11 ufficiale.',
         'MiddlewareWorkerMissing':'Worker x86 assente. Estrarre tutto lo ZIP o reinstallare il programma completo.',
         'OSError':'Errore di caricamento DLL o accesso al dispositivo. Verificare installazione e dipendenze del produttore.',
+        'ProtectedPathUnsupported':'Il dispositivo non supporta il PIN su lettore. Cambiare impostazione prima di firmare.',
         'PinIncorrect':'PIN non corretto. Nessun nuovo tentativo automatico.',
         'PinLocked':'PIN bloccato. Utilizzare la procedura ufficiale del gestore.',
         'PinExpired':'PIN scaduto. Utilizzare la procedura ufficiale del gestore.',
@@ -80,32 +88,62 @@ def request(command,req,timeout=240,nested=False):
     data=json.dumps(req,ensure_ascii=True).encode()+b'\n'
     if len(data)>MAX_REQUEST: raise ValueError('Richiesta troppo grande')
     kwargs={}
-    if os.name=='nt':
-        kwargs['creationflags']=getattr(subprocess,'CREATE_NO_WINDOW',0)
+    if os.name=='nt': kwargs['creationflags']=getattr(subprocess,'CREATE_NO_WINDOW',0)
     elif not nested: kwargs['start_new_session']=True
-    with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,**kwargs) as p:
+    p=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0,**kwargs)
+    deadline=time.monotonic()+timeout
+    replies=queue.Queue(maxsize=1)
+    def write():
         try:
-            stdout,_=p.communicate(data,timeout=timeout)
-        except subprocess.TimeoutExpired:
-            if p.poll() is None:
-                if os.name=='nt':
-                    try:
-                        exe=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'taskkill.exe'
-                        subprocess.run([str(exe),'/PID',str(p.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                    except (OSError,subprocess.TimeoutExpired): pass
-                elif not nested:
-                    try: os.killpg(p.pid,signal.SIGKILL)
-                    except ProcessLookupError: pass
-                if p.poll() is None: p.kill()
-            # Close read pipe instead of waiting indefinitely for a vendor descendant.
-            if p.stdout: p.stdout.close()
-            try: p.wait(timeout=5)
-            except subprocess.TimeoutExpired: pass
-            raise RuntimeError('Tempo scaduto. Controllare il dispositivo prima di riprovare.') from None
+            view=memoryview(data)
+            while view:
+                n=p.stdin.write(view)
+                if not n: break
+                view=view[n:]
+        except (OSError,ValueError): pass
         finally:
-            data=None
-        if p.returncode: raise RuntimeError('Processo middleware arrestato. Nessun nuovo tentativo automatico.')
-    if len(stdout)>MAX_REPLY: raise RuntimeError('Risposta middleware troppo grande')
+            try: p.stdin.close()
+            except OSError: pass
+    def read():
+        body=bytearray()
+        try:
+            while True:
+                block=p.stdout.read(min(65536,MAX_REPLY+1-len(body)))
+                if not block: break
+                body.extend(block)
+                if len(body)>MAX_REPLY:
+                    replies.put(('limit',None)); return
+            replies.put(('ok',body))
+        except (OSError,ValueError): replies.put(('error',None))
+        finally:
+            try: p.stdout.close()
+            except OSError: pass
+    def terminate():
+        if p.poll() is not None: return
+        if os.name=='nt':
+            try:
+                exe=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'taskkill.exe'
+                subprocess.run([str(exe),'/PID',str(p.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            except (OSError,subprocess.TimeoutExpired): pass
+        elif not nested:
+            try: os.killpg(p.pid,signal.SIGKILL)
+            except ProcessLookupError: pass
+        if p.poll() is None: p.kill()
+        try: p.wait(timeout=5)
+        except subprocess.TimeoutExpired: pass
+    threading.Thread(target=write,daemon=True).start()
+    threading.Thread(target=read,daemon=True).start()
+    try:
+        kind,stdout=replies.get(timeout=max(0,deadline-time.monotonic()))
+        if kind!='ok':
+            terminate()
+            raise RuntimeError('Risposta middleware troppo grande' if kind=='limit' else 'Risposta middleware non leggibile')
+        if p.wait(timeout=max(0,deadline-time.monotonic())): raise RuntimeError('Processo middleware arrestato. Nessun nuovo tentativo automatico.')
+    except (queue.Empty,subprocess.TimeoutExpired):
+        terminate()
+        raise RuntimeError('Tempo scaduto. Controllare il dispositivo prima di riprovare.') from None
+    finally:
+        if p.poll() is None: terminate()
     try: result=json.loads(stdout)
     except (ValueError,UnicodeError): raise RuntimeError('Risposta middleware non valida') from None
     if not isinstance(result,dict) or type(result.get('ok')) is not bool: raise RuntimeError('Risposta middleware non valida')

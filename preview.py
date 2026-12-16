@@ -111,10 +111,12 @@ def select_position(parent,source,digest):
             state['selection']=position_from_pixels(bm.get_posconv(pg),state['index'],(a,b,c,f),bm.width,bm.height)
             page_changed(); status.set(f'Firma sulla pagina {state["index"]+1}/{len(doc)}. Conferma per continuare.')
         except ValueError as exc: state['selection']=None; ok.configure(state='disabled'); status.set(str(exc))
-    def preset():
+    def preset(corner='br'):
         if not state['image'] or not can_select(): return
         im=state['image']; x,y=state['offset']; w,h=im.width(),im.height()
-        a,b,c,f=int(w*.60),int(h*.84),int(w*.95),int(h*.95)
+        left,right=(.05,.40) if corner.endswith('l') else (.60,.95)
+        top,bottom=(.05,.16) if corner.startswith('t') else (.84,.95)
+        a,b,c,f=int(w*left),int(h*top),int(w*right),int(h*bottom)
         state['selection']=None; state['start']=None; ok.configure(state='disabled')
         if state['rect'] is not None: cv.delete(state['rect'])
         state['rect']=cv.create_rectangle(a+x,b+y,c+x,f+y,outline='#005eb8',width=3,dash=(6,3))
@@ -136,6 +138,9 @@ def select_position(parent,source,digest):
     ttk.Button(nav,text='Ultima',command=lambda:go_to(len(doc)-1)).pack(side='left')
     tools=ttk.Frame(top); tools.pack(fill='x')
     ttk.Button(tools,text='In basso a destra',command=preset).pack(side='left')
+    ttk.Button(tools,text='In basso a sinistra',command=lambda:preset('bl')).pack(side='left',padx=3)
+    ttk.Button(tools,text='In alto a destra',command=lambda:preset('tr')).pack(side='left',padx=3)
+    ttk.Button(tools,text='In alto a sinistra',command=lambda:preset('tl')).pack(side='left',padx=3)
     def fit():
         safe_render(state['index'])
     ttk.Button(tools,text='Adatta pagina / azzera riquadro',command=fit).pack(side='left',padx=8)

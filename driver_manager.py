@@ -1,5 +1,5 @@
 """Discover installed PKCS#11 modules without executing their code."""
-import os, json, struct, subprocess, hashlib, tempfile, urllib.request
+import os, json, struct, subprocess, hashlib, tempfile, urllib.request, time
 from pathlib import Path
 import middleware as mw
 from middleware_discovery import has_pkcs11_export
@@ -19,11 +19,15 @@ PORTALS={
 'Intesi Group':'https://www.intesigroup.com/',
 'Altri gestori - elenco ufficiale AgID':'https://www.agid.gov.it/it/piattaforme/firma-elettronica-qualificata/prestatori-di-servizi-fiduciari-attivi-in-italia'
 }
-def signature_inventory(paths):
+def signature_inventory(paths,deadline=None):
     if not paths or os.name!='nt': return {}
+    if deadline is None: deadline=time.monotonic()+90
+    if deadline<=time.monotonic(): return {}
     if len(paths)>32:
         result={}
-        for start in range(0,len(paths),32): result.update(signature_inventory(paths[start:start+32]))
+        for start in range(0,len(paths),32):
+            if deadline<=time.monotonic(): break
+            result.update(signature_inventory(paths[start:start+32],deadline))
         return result
     # Absolute native Windows PowerShell, literal paths passed via JSON stdin.
     exe=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
@@ -42,7 +46,7 @@ $rows=@(foreach($p in $paths) {
 ConvertTo-Json -InputObject $rows -Compress -Depth 3
 """
     try:
-        p=subprocess.run([str(exe),'-NoLogo','-NoProfile','-NonInteractive','-Command',script],input=json.dumps(paths).encode('utf-8'),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        p=subprocess.run([str(exe),'-NoLogo','-NoProfile','-NonInteractive','-Command',script],input=json.dumps(paths).encode('utf-8'),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=max(0.1,deadline-time.monotonic()),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if p.returncode!=0: return {}
         rows=json.loads(p.stdout.decode('utf-8-sig'))
         return {r['path']:r for r in rows if isinstance(r,dict)}
@@ -53,13 +57,23 @@ def inspect_candidates(extra=None):
         try: r['sha256']=mw.sha256(r['path'])
         except OSError: r['sha256']=''
     signatures=signature_inventory([r['path'] for r in rows if r['bits'] in (32,64)])
-    old={x['path'].casefold():x for x in mw.approved()}
+    try: old={x['path'].casefold():x for x in mw.approved()}
+    except (OSError,ValueError):
+        old={}; notes.append('Registro non valido: usare Ripristina registro prima di importare.')
+    if any(r['path'] not in signatures for r in rows): notes.append('Alcune verifiche Authenticode non sono concluse. Riprovare sulla singola cartella.')
     for r in rows:
         r.update({k:v for k,v in signatures.get(r['path'],{}).items() if k in ('status','signer')})
         r.setdefault('status','Unknown'); r.setdefault('signer','')
         r['registered']=bool(r['sha256'] and old.get(r['path'].casefold(),{}).get('sha256')==r['sha256'])
         r['eligible']=bool(r['bits'] in (32,64) and r['status']=='Valid' and r['signer'] and r['sha256'])
     return rows,notes
+def inspect_manual(path):
+    p=Path(path).resolve(strict=True)
+    if p.suffix.lower()!='.dll' or not has_pkcs11_export(p): raise ValueError('La DLL non espone C_GetFunctionList (PKCS#11)')
+    digest=mw.sha256(p); bits=mw.pe_bits(p)
+    sig=signature_inventory([str(p)]).get(str(p),{})
+    if mw.sha256(p)!=digest: raise ValueError('DLL modificata durante la verifica')
+    return dict(path=str(p),bits=bits,sha256=digest,status=sig.get('status','Unknown'),signer=sig.get('signer',''))
 def import_batch(rows):
     # User has approved the displayed set; pin exact bytes and recheck all signatures.
     selected=[r for r in rows if r.get('eligible') and not r.get('registered')]

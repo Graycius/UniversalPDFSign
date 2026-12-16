@@ -43,12 +43,18 @@ def verify(path,roots=(),online=False):
                 # The cryptographic result is independent from trust/revocation availability.
                 st=status(sig,validation_context(roots,False,False))
                 row={'field':sig.field_name,'intact':st.intact,'valid':st.valid,'trusted':None,'docmdp_ok':getattr(st,'docmdp_ok',None),'details':'Integrità crittografica. Fiducia non conclusiva offline: revoche non verificate.'}
-                if online:
+                ts=st if sig.sig_object.get('/Type')=='/DocTimeStamp' else getattr(st,'timestamp_validity',None)
+                row['timestamp']='assente' if ts is None else ('integra e valida (fiducia non attestata)' if ts.intact and ts.valid else 'non valida o alterata')
+                row['revocation']='non verificata offline'
+                if online and roots:
                     try:
                         verified=status(sig,validation_context(roots,True,True))
-                        row.update(trusted=bool(verified.trusted),details=verified.pretty_print_details())
+                        row.update(trusted=bool(verified.trusted),details=verified.pretty_print_details(),revocation='validazione con revoca hard-fail; vedere dettagli')
+                        vts=verified if sig.sig_object.get('/Type')=='/DocTimeStamp' else getattr(verified,'timestamp_validity',None)
+                        if vts is not None: row['timestamp']='valida e attendibile' if vts.valid and vts.intact and vts.trusted else 'fiducia o validità non attestata'
                     except Exception as e:
-                        row['details']='Fiducia non conclusiva: '+type(e).__name__
+                        row['details']='Fiducia non conclusiva: '+type(e).__name__; row['revocation']='non conclusiva'
+                elif online: row['details']='Fiducia non conclusiva: nessuna ancora selezionata'; row['revocation']='non conclusiva'
                 reports.append(row)
             except Exception as e: reports.append({'field':sig.field_name,'error':type(e).__name__,'details':'Verifica crittografica non conclusiva'})
     return reports
@@ -118,10 +124,13 @@ def native_token(req):
 
 def preflight(req):
     validate_document(req)
-    import bridge_client
-    if bridge_client.uses_bridge(req['module']):
-        bridge_client.signer(req)
-        warning='Controllare i tentativi PIN disponibili sul dispositivo.'
+    import bridge_client, windows_store
+    if req['module']==windows_store.MODULE:
+        windows_store.signer(req)
+        warning='L’autenticazione, se richiesta, sarà gestita da Windows o dal provider.'
+    elif bridge_client.uses_bridge(req['module']):
+        candidate=bridge_client.signer(req)
+        warning=candidate.pin_warning or 'Controllare i tentativi PIN disponibili sul dispositivo.'
     else:
         _,warning=native_token(req)
     return {'pin_warning':warning}
@@ -141,9 +150,12 @@ def sign_pdf(req):
     ctx=validation_context(roots,req.get('online',False),True) if longterm else None
     prior=len(reader.embedded_signatures)
     from contextlib import contextmanager
-    import bridge_client
+    import bridge_client, windows_store
     @contextmanager
     def signer_context():
+        if req['module']==windows_store.MODULE:
+            yield windows_store.signer(req)
+            return
         if bridge_client.uses_bridge(req['module']):
             yield bridge_client.signer(req)
             return

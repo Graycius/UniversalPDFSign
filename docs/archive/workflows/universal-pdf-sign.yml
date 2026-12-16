@@ -7,6 +7,27 @@ on:
 permissions:
   contents: write
 jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Audit Python dependencies (report; review required before production)
+        shell: bash
+        run: |
+          python -m pip install -r requirements.txt pip-audit
+          python -m pip_audit -f json -o dependency-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit-1.0.0
+          path: dependency-audit.json
+          if-no-files-found: warn
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -45,7 +66,7 @@ jobs:
           PYTHONPATH=. python -m unittest discover -s tests -p test_runtime_guard.py -v
           PYTHONPATH=. xvfb-run -a -s '-screen 0 1024x768x24' python tests/ui_scroll_smoke.py
   build:
-    needs: integration
+    needs: [integration, dependency-audit]
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -73,6 +94,9 @@ jobs:
       - name: Build and unit tests
         shell: pwsh
         run: ./build/Build-Windows.ps1
+      - name: Windows CAPI and CNG signature integration
+        shell: pwsh
+        run: ./build/Test-WindowsNative.ps1
       - name: Create and validate portable ZIP
         shell: pwsh
         run: |
@@ -80,7 +104,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: UniversalPDFSign-0.9.1-Windows-x64-UNVALIDATED
+          name: UniversalPDFSign-1.0.0-Windows-x64-UNVALIDATED
           path: |
             dist/*Setup.exe
             dist/*Portable.zip
@@ -93,17 +117,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'universal-pdf-sign-v0.9.1'
+          $tag = 'universal-pdf-sign-v1.0.0'
           gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Existing release is immutable; recover its verified installer instead of rebuilding' }
-          $exe = 'dist/UniversalPDFSign-0.9.1-Setup.exe'
+          $exe = 'dist/UniversalPDFSign-1.0.0-Setup.exe'
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$sha  UniversalPDFSign-0.9.1-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-0.9.1-Setup.exe.sha256'
-          $source = 'dist/UniversalPDFSign-0.9.1-sorgenti.zip'
+          "$sha  UniversalPDFSign-1.0.0-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-1.0.0-Setup.exe.sha256'
+          $source = 'dist/UniversalPDFSign-1.0.0-sorgenti.zip'
           $tracked = @(git ls-files | Where-Object { $_ -notmatch '(?i)\.(exe|zip)(\.sha256)?$' })
           git archive --format=zip --output=$source $env:GITHUB_SHA -- @tracked
           if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
-          gh release create $tag $source $exe 'dist/UniversalPDFSign-0.9.1-Setup.exe.sha256' 'dist/UniversalPDFSign-0.9.1-Portable.zip' 'dist/UniversalPDFSign-0.9.1-Portable.zip.sha256' 'package/drivers/manifest.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 0.9.1 - Windows x64' --notes 'Anteprima tecnica. Worker PKCS#11 x86/x64; preflight PDF e PIN, stato batch, controllo collisioni, UI scorrevole e anteprima multipagina; OpenSC e Yubico secondo manifest; test SoftHSM e PC/SC. Driver proprietari non inclusi. Installer non firmato; hardware reale non collaudato.'
+          gh release create $tag $source $exe 'dist/UniversalPDFSign-1.0.0-Setup.exe.sha256' 'dist/UniversalPDFSign-1.0.0-Portable.zip' 'dist/UniversalPDFSign-1.0.0-Portable.zip.sha256' 'package/drivers/manifest.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 1.0.0 - Windows x64' --notes 'Anteprima tecnica 1.0.0: PKCS#11 x86/x64, Windows CAPI/CNG, test software nativi, diagnosi, report e recupero registro. Driver proprietari non inclusi. Installer non firmato; hardware reale e qualifica eIDAS non attestati.'
           if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,assets,isPrerelease
@@ -111,7 +135,7 @@ jobs:
       - name: Save exact installer and portable ZIP in build folder
         shell: pwsh
         run: |
-          $exe = 'UniversalPDFSign-0.9.1-Setup.exe'
+          $exe = 'UniversalPDFSign-1.0.0-Setup.exe'
           git fetch origin universal-pdf-sign
           if ($LASTEXITCODE -ne 0) { throw 'Fetch failed' }
           $head = (git rev-parse origin/universal-pdf-sign).Trim()
@@ -144,7 +168,7 @@ jobs:
             git lfs fsck
             if ($LASTEXITCODE -ne 0) { throw 'LFS integrity check failed' }
           }
-          $zip = 'UniversalPDFSign-0.9.1-Portable.zip'
+          $zip = 'UniversalPDFSign-1.0.0-Portable.zip'
           Copy-Item "dist/$zip" "build/$zip" -Force
           Copy-Item "dist/$zip.sha256" "build/$zip.sha256" -Force
           $zhash = (Get-FileHash "build/$zip" -Algorithm SHA256).Hash.ToLower()
@@ -161,7 +185,7 @@ jobs:
             $pointer = (git show ":build/$zip") -join "\n"
             if ($LASTEXITCODE -ne 0 -or $pointer -notmatch [regex]::Escape("oid sha256:$zhash")) { throw 'Portable LFS digest mismatch' }
           }
-          git commit -m 'Add verified Universal PDF Sign 0.9.1 setup and portable ZIP to build'
+          git commit -m 'Add verified Universal PDF Sign 1.0.0 setup and portable ZIP to build'
           if ($LASTEXITCODE -ne 0) { throw 'Installer commit failed' }
           git lfs fsck
           if ($LASTEXITCODE -ne 0) { throw 'Committed LFS integrity check failed' }

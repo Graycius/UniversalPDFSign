@@ -30,7 +30,11 @@ def scan(lib):
     rows=[]
     for slot in lib.getSlotList(tokenPresent=True):
         try:
-            row={'token':ref(lib,slot),'reader':str(lib.getSlotInfo(slot).slotDescription).strip(),'certs':[],'note':''}
+            info=lib.getTokenInfo(slot)
+            row={'token':ref(lib,slot),'reader':str(lib.getSlotInfo(slot).slotDescription).strip(),'certs':[],'note':'',
+                 'pin_locked':bool(info.flags & P.CKF_USER_PIN_LOCKED),
+                 'pin_final_try':bool(info.flags & P.CKF_USER_PIN_FINAL_TRY),
+                 'protected_path':bool(info.flags & P.CKF_PROTECTED_AUTHENTICATION_PATH)}
             s=lib.openSession(slot)
             try: row['certs']=certs(s)
             finally: s.closeSession()
@@ -92,6 +96,13 @@ def main():
             result=scan(lib) if cmd=='scan' else raw_sign(lib,req)
         else: raise ValueError('Unknown command')
         out={'ok':True,'result':result}
-    except Exception as e: out={'ok':False,'error':error_code(e)}
+    except Exception as e:
+        code=error_code(e)
+        if isinstance(e,P.PyKCS11Error):
+            for name,mapped in (('CKR_PIN_INCORRECT','PinIncorrect'),('CKR_PIN_LOCKED','PinLocked'),('CKR_PIN_EXPIRED','PinExpired'),('CKR_TOKEN_NOT_PRESENT','TokenNotPresent'),('CKR_DEVICE_REMOVED','DeviceRemoved')):
+                value=getattr(P,name,None)
+                if value is not None and getattr(e,'value',None)==value:
+                    code=mapped; break
+        out={'ok':False,'error':code}
     sys.stdout.write(json.dumps(out,ensure_ascii=True)+'\n'); sys.stdout.flush()
 if __name__=='__main__': main()

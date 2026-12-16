@@ -1,4 +1,4 @@
-# Universal PDF Sign 0.9.1 — anteprima tecnica
+# Universal PDF Sign 1.0.0 — anteprima tecnica
 
 Applicazione Windows autonoma, nessun WordPress, server o database. Firma locale tramite middleware PKCS#11 (incluso AtosSCAPIPKCS11.dll della Difesa, se installato e compatibile), OpenSC, Bit4id e altri moduli ufficiali. Il broker usa un processo separato per ogni operazione, non un sandbox di sicurezza. Registrare esclusivamente driver ufficiali verificati; non vengono ridistribuiti driver proprietari. Non è un software certificato.
 
@@ -39,3 +39,8 @@ Registro provider limitato e verificato; applicazione desktop a istanza singola;
 
 ## 0.9.1 — rilevamento middleware e diagnostica
 Da Dispositivi e driver scegliere Importa tutti i driver oppure Cerca in cartella per una posizione personalizzata. La ricerca controlla System32/SysWOW64, HKLM/HKCU nelle due viste, InstallLocation/DisplayIcon, directory dei produttori e Program Files; verifica export PE PKCS#11 senza caricare codice. Ricerca limitata senza junction. Le DLL non verificabili non sono importate automaticamente. Registra DLL aggiorna subito i certificati. Il loader usa il percorso assoluto e directory di ricerca Windows limitate, senza fallback al PATH. Errori di dipendenza, architettura, inizializzazione, export e worker mancanti sono distinti. Setup e ZIP dalla stessa build; vedere AUDIT-0.9.1.md. Test reali con carte proprietarie e firma Authenticode dell'applicazione non eseguiti.
+
+## 1.0.0 — consolidamento
+Firma attraverso PKCS#11 x86/x64 o archivio personale Windows (CAPI RSA e CNG RSA/ECDSA), con autenticazione gestita dal provider nativo. Nessuna esportazione della chiave. La presenza di un certificato Windows non dimostra che la carta sia collegata; il dispositivo viene verificato all'atto della firma. Selezione individuale dei middleware, verifica manuale Authenticode e hash, gestione elenco PDF, profili descritti, esportazione testuale dei rapporti e diagnostica, collegamento alle release precedenti. Il supporto nativo è sperimentale fino al collaudo con carte fisiche. Il programma non attesta qualifica eIDAS e non gestisce automaticamente la EU TSL; ancore esplicite restano necessarie. Non installa automaticamente aggiornamenti non firmati. Conservare la versione precedente per rollback. Vedere AUDIT-1.0.0.md.
+
+Il ripristino del registro richiede conferma e riattiva soltanto i moduli della copia precedente con hash invariato. La ricerca in cartella è mirata, le risposte IPC sono limitate durante la lettura, e le informazioni su marca temporale e revoca vengono mostrate separatamente. La firma usa i dialoghi Windows se viene scelto un certificato nativo.

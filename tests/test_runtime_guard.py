@@ -17,6 +17,11 @@ class Guard(unittest.TestCase):
         cmd=[sys.executable,'-c','import json; input(); print(json.dumps({"ok":True,"result":42}))']
         self.assertEqual(g.request(cmd,{'command':'ping'},timeout=5),42)
         with self.assertRaises(RuntimeError): g.request([sys.executable,'-c','print("bad")'],{'command':'ping'},timeout=5)
+    def test_stream_limit(self):
+        from unittest.mock import patch
+        with patch.object(g,'MAX_REPLY',1024):
+            with self.assertRaisesRegex(RuntimeError,'troppo grande'):
+                g.request([sys.executable,'-c','import sys; sys.stdout.write("x"*1000000); sys.stdout.flush()'],{'command':'ping'},timeout=5)
     def test_timeout(self):
         with self.assertRaises(RuntimeError): g.request([sys.executable,'-c','import time; time.sleep(20)'],{'command':'ping'},timeout=.2)
     def test_collisions(self):

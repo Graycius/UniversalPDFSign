@@ -9,6 +9,9 @@ def main():
             import bridge_client
             from middleware import scan
             result=(bridge_client.scan if bridge_client.uses_bridge(req['module']) else scan)(req['module'])
+        elif cmd=='scan_windows':
+            from windows_store import scan
+            result=scan()
         elif cmd=='ping':
             import struct
             result={'bits':struct.calcsize('P')*8}

@@ -44,7 +44,11 @@ def signer(req):
     rows=request({'command':'scan','module':req['module']})
     tokens=[r for r in rows if r['token']==req['token']]
     if len(tokens)!=1: raise ValueError('Dispositivo rimosso o ambiguo')
-    pool=tokens[0]['certs']
+    row=tokens[0]
+    from runtime_guard import PinLocked,ProtectedPathUnsupported
+    if row.get('pin_locked'): raise PinLocked()
+    if req.get('protected') and not row.get('protected_path'): raise ProtectedPathUnsupported()
+    pool=row['certs']
     selected=[c for c in pool if c['id']==req['cert']['id'] and c['fingerprint']==req['cert']['fingerprint']]
     if len(selected)!=1: raise ValueError('Certificato ambiguo')
     der=decode(selected[0]['der'])
@@ -80,4 +84,6 @@ def signer(req):
                 return raw
             if len(raw)!=2*size: raise ValueError('Dimensione firma ECDSA inattesa')
             return utils.encode_dss_signature(int.from_bytes(raw[:size],'big'),int.from_bytes(raw[size:],'big'))
-    return BridgeSigner()
+    result=BridgeSigner()
+    result.pin_warning='ATTENZIONE: ultimo tentativo PIN segnalato dal token.' if row.get('pin_final_try') else ''
+    return result

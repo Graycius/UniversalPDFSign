@@ -1,7 +1,7 @@
 """Broker locale, autorizzazione esplicita del codice dei driver."""
 import hashlib, json, os, struct, tempfile
 from pathlib import Path
-VERSION='0.9.1'
+VERSION='1.0.0'
 BASE=Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'.local/share')))/'UniversalPDFSign'
 CONFIG=BASE/'providers.json'
 KNOWN={
@@ -26,28 +26,49 @@ def candidates(extra=None,with_notes=False):
     from middleware_discovery import discover,windows_roots
     rows,notes=discover(windows_roots(extra),KNOWN,pe_bits)
     return (rows,notes) if with_notes else rows
-def approved():
-    if not CONFIG.exists(): return []
-    if CONFIG.stat().st_size>2*1024*1024: raise ValueError('Registro provider troppo grande')
-    rows=json.loads(CONFIG.read_text(encoding='utf-8'))
+def read_registry(path):
+    if not path.exists(): return []
+    if path.stat().st_size>2*1024*1024: raise ValueError('Registro provider troppo grande')
+    rows=json.loads(path.read_text(encoding='utf-8'))
     if not isinstance(rows,list) or any(not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('path','sha256','name')) for x in rows): raise ValueError('Registro provider non valido')
     if len(rows)>256 or len({x['path'].casefold() for x in rows})!=len(rows): raise ValueError('Registro provider duplicato o troppo grande')
     if any(len(x['sha256'])!=64 or any(c not in '0123456789abcdef' for c in x['sha256']) for x in rows): raise ValueError('Digest provider non valido')
     return rows
-def save(rows):
-    if len(rows)>256: raise ValueError('Limite di 256 middleware registrati')
+def approved(): return read_registry(CONFIG)
+def atomic_registry(path,rows):
     BASE.mkdir(parents=True,exist_ok=True)
     fd,tmp=tempfile.mkstemp(dir=BASE,prefix='providers-',suffix='.tmp')
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as f: json.dump(rows,f,indent=2); f.flush(); os.fsync(f.fileno())
-        os.replace(tmp,CONFIG)
+        read_registry(Path(tmp))
+        os.replace(tmp,path)
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
-def approve(path):
+def save(rows):
+    if len(rows)>256: raise ValueError('Limite di 256 middleware registrati')
+    if CONFIG.exists():
+        previous=approved() # never back up an invalid registry
+        atomic_registry(CONFIG.with_suffix('.bak'),previous)
+    atomic_registry(CONFIG,rows)
+def restore_registry():
+    backup=CONFIG.with_suffix('.bak')
+    if not backup.is_file(): raise ValueError('Nessuna copia valida disponibile')
+    previous=read_registry(backup)
+    valid=[]
+    for row in previous:
+        try:
+            p=Path(row['path']).resolve(strict=True)
+            if str(p).casefold()==row['path'].casefold() and sha256(p)==row['sha256']: valid.append(row)
+        except OSError: continue
+    atomic_registry(CONFIG,valid)
+    return len(valid),len(previous)-len(valid)
+def approve(path,expected=None):
     p=Path(path).resolve(strict=True)
     if p.suffix.lower() not in ('.dll','.so','.dylib'): raise ValueError('Modulo PKCS#11 non valido')
     if os.name=='nt': pe_bits(p)  # x86 and x64 are routed to matching workers
-    row={'path':str(p),'sha256':sha256(p),'name':KNOWN.get(p.name.lower(),p.name)}
+    digest=sha256(p)
+    if expected is not None and digest!=expected: raise ValueError('DLL modificata dopo conferma')
+    row={'path':str(p),'sha256':digest,'name':KNOWN.get(p.name.lower(),p.name)}
     save([x for x in approved() if x['path'].casefold()!=str(p).casefold()]+[row])
     return row
 def remove(path):
