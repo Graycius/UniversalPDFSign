@@ -283,7 +283,7 @@ La build completa è predefinita. Il profilo compatto è disponibile con `-FullD
 **Vito Strano — Universal PDF Sign.** Repository ufficiale: [Graycius/UniversalPDFSign](https://github.com/Graycius/UniversalPDFSign). Per segnalare problemi usa [Issues](https://github.com/Graycius/UniversalPDFSign/issues), evitando dati personali e PIN.
 
 - [Cronologia tecnica e versioni precedenti del README](docs/archive/CHANGELOG-1.1.3.md)
-- [Stato migrazione da IPTM](MIGRATION.md) e [release storiche su IPTM](https://github.com/Graycius/IPTM/releases?q=universal-pdf-sign)
+- [Stato migrazione da IPTM](MIGRATION.md) e [archivio delle release nel repository dedicato](https://github.com/Graycius/UniversalPDFSign/releases)
 - [OpenSC](https://github.com/OpenSC/OpenSC), [Yubico PIV Tool](https://developers.yubico.com/yubico-piv-tool/), [pyHanko](https://docs.pyhanko.eu/), [PKI Difesa](https://pki.difesa.it/).
 - [Licenze e avvisi dei componenti terzi](build/DRIVER-LICENSES.txt). Le attribuzioni e licenze originali dei componenti di terzi restano valide.
 

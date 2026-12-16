@@ -92,6 +92,32 @@ def hydrate_lfs(cwd,commits):
             raise RuntimeError("Missing or corrupt LFS object: "+name)
     print("Verified LFS objects:",len(pointers),flush=True)
 
+def archive_workflow_tree(cwd,old):
+    # GITHUB_TOKEN cannot introduce historical executable workflow files.
+    # Preserve their exact blobs and modes as inert documents, not active workflows.
+    original=git(cwd,"ls-tree","-r","--full-tree",old).splitlines()
+    mapped=[]
+    seen=set()
+    for line in original:
+        meta,path=line.split("\t",1)
+        mode,kind,blob=meta.split()
+        if kind!="blob" or mode not in ("100644","100755"):
+            raise RuntimeError("Unexpected historical file mode: "+path)
+        if path.startswith(".github/workflows/"):
+            path="docs/archive/workflows/"+path.removeprefix(".github/workflows/")
+        if path in seen: raise RuntimeError("Historical archive path collision: "+path)
+        seen.add(path); mapped.append((path,mode,blob))
+    with tempfile.TemporaryDirectory(prefix="pdfsign-index-") as tmp:
+        env=dict(ENV,GIT_INDEX_FILE=str(Path(tmp)/"index"))
+        call("git","read-tree","--empty",cwd=cwd,env=env)
+        payload="".join(f"{mode} {blob}\t{path}\n" for path,mode,blob in mapped)
+        call("git","update-index","--index-info",cwd=cwd,env=env,input_text=payload)
+        tree=out("git","write-tree",cwd=cwd,env=env)
+    actual=git(cwd,"ls-tree","-r","--full-tree",tree).splitlines()
+    if set(actual)!={f"{mode} blob {blob}\t{path}" for path,mode,blob in mapped}:
+        raise RuntimeError("Archived tree differs beyond workflow relocation")
+    return tree
+
 def history(cwd):
     call("git","clone","--depth=36","--no-checkout","--single-branch","--no-tags",
          "--branch","universal-pdf-sign","https://github.com/"+SOURCE+".git",str(cwd))
@@ -111,7 +137,7 @@ def history(cwd):
         if git(cwd,"show","-s","--format=%P",old)!=old_parent:
             raise RuntimeError("Non-linear history requires separate review")
         check_paths(cwd,old)
-        tree=git(cwd,"show","-s","--format=%T",old)
+        tree=archive_workflow_tree(cwd,old)
         meta=git(cwd,"show","-s","--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI",old).split("\0")
         if len(meta)!=6: raise RuntimeError("Invalid commit metadata")
         keys=("GIT_AUTHOR_NAME","GIT_AUTHOR_EMAIL","GIT_AUTHOR_DATE","GIT_COMMITTER_NAME","GIT_COMMITTER_EMAIL","GIT_COMMITTER_DATE")
@@ -196,7 +222,9 @@ def copy_release(r,work,tags):
         call("gh","release","edit",tag,"--repo",TARGET,"--draft=false","--latest=false")
     import shutil
     shutil.rmtree(folder)
-    return {"tag":tag,"assets":manifest,"original_url":r["html_url"]}
+    final=find_release(TARGET,tag)
+    if final is None or (not r["draft"] and final["draft"]): raise RuntimeError("Destination release not published: "+tag)
+    return {"tag":tag,"assets":manifest,"original_url":r["html_url"],"source_release_id":r["id"],"target_release_id":final["id"]}
 def main():
     if os.environ.get("GITHUB_REPOSITORY")!=TARGET or os.environ.get("GITHUB_REF")!="refs/heads/main":
         raise RuntimeError("Only run in the new repository's main workflow")
@@ -215,6 +243,16 @@ def main():
         summary={"commits":len(info["commits"]),"tags":len(info["tags"]),"releases":len(result),
                  "assets":sum(len(r["assets"]) for r in result)}
         (report/"summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
+        if len(result)!=14 or summary["assets"]!=64 or len(info["tags"])!=14:
+            raise RuntimeError("Unexpected historic inventory; cleanup must not proceed")
+        receipt={"schema":1,"verified":True,"source":SOURCE,"target":TARGET,
+                 "source_head":LAST,"history_head":info["history_head"],"commits":info["commits"],
+                 "tags":info["tags"],"releases":result,"summary":summary,
+                 "workflow_relocation":"docs/archive/workflows",
+                 "run_id":os.environ.get("GITHUB_RUN_ID")}
+        archive=Path("docs/archive")
+        archive.mkdir(parents=True,exist_ok=True)
+        (archive/"migration-verified.json").write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
         print(json.dumps(summary))
 if __name__=="__main__":
     main()

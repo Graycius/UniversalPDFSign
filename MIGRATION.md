@@ -2,7 +2,7 @@
 
 Sorgenti operativi 1.1.1 importati nel ramo `main` dal commit [e983fd1](https://github.com/Graycius/IPTM/commit/e983fd15dac2f99db9825f6782eb48aaf51e1d07). Il link alle release nell'applicazione è stato aggiornato; le procedure Windows sono state adattate al ramo main. I vecchi workflow di recupero sono archiviati in docs/archive/workflows, non attivi. Le release storiche rimangono disponibili nell'origine.
 
-La cronologia originale ha antenati IPTM. Il workflow di migrazione riparte dal primo commit Universal PDF Sign `b76a7e7ad31e4f043020e67f98f112646b921c55` e ricostruisce solo i commit di questo progetto: gli SHA risultanti differiscono perché cambia la parentela, mentre i contenuti dei tree e le date dei commit sono mantenuti. I tag sono ricreati sui commit corrispondenti. Non si trasferisce il firewall. La tabella di corrispondenza viene pubblicata come artifact del workflow. I binari e Git LFS vengono trasferiti separatamente e verificati. Non vengono cancellati tag, file o release di IPTM.
+La cronologia originale ha antenati IPTM. Il workflow di migrazione riparte dal primo commit Universal PDF Sign `b76a7e7ad31e4f043020e67f98f112646b921c55` e ricostruisce solo i commit di questo progetto: gli SHA risultanti differiscono perché cambia la parentela, mentre i contenuti e le date dei commit sono mantenuti; i vecchi workflow sono spostati in docs/archive/workflows per conservarli come documentazione non eseguibile. I tag sono ricreati sui commit corrispondenti. Non si trasferisce il firewall. La tabella di corrispondenza viene pubblicata come artifact del workflow. I binari e Git LFS vengono trasferiti separatamente e verificati. Non vengono cancellati tag, file o release di IPTM.
 
 **Stato:** sorgenti copiati; cronologia e asset storici da confermare tramite GitHub Actions. Date originali delle release preservate nelle note, non come nuove date GitHub. I log CI originali restano nel repository storico. Il workflow di migrazione non deve essere riutilizzato per aggiornamenti futuri.
 
@@ -24,3 +24,6 @@ La cronologia originale ha antenati IPTM. Il workflow di migrazione riparte dal 
 | v0.2.0 | 2026-12-11T11:34:13Z | 2 | [Release originale](https://github.com/Graycius/IPTM/releases/tag/universal-pdf-sign-v0.2.0) |
 
 [Collaudo originale 1.1.1](https://github.com/Graycius/IPTM/actions/runs/49776043792)
+
+## Pulizia della sede originale
+La rimozione di ramo, tag e release IPTM è autorizzata solo dopo la pubblicazione e verifica byte per byte dell'intero archivio nel repository dedicato. Il certificato tecnico di migrazione (manifest SHA-256, mappa commit/tag e ID release) sarà `docs/archive/migration-verified.json`. La procedura non riscrive il ramo principale IPTM né elimina altri progetti. I riferimenti storici alle release di origine possono cessare di funzionare dopo la pulizia; consultare le [release del repository dedicato](https://github.com/Graycius/UniversalPDFSign/releases).
