@@ -1,7 +1,7 @@
 """Broker locale, autorizzazione esplicita del codice dei driver."""
 import hashlib, json, os, struct, tempfile
 from pathlib import Path
-VERSION='1.0.0'
+VERSION='1.0.1'
 BASE=Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'.local/share')))/'UniversalPDFSign'
 CONFIG=BASE/'providers.json'
 KNOWN={
@@ -33,6 +33,8 @@ def read_registry(path):
     if not isinstance(rows,list) or any(not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('path','sha256','name')) for x in rows): raise ValueError('Registro provider non valido')
     if len(rows)>256 or len({x['path'].casefold() for x in rows})!=len(rows): raise ValueError('Registro provider duplicato o troppo grande')
     if any(len(x['sha256'])!=64 or any(c not in '0123456789abcdef' for c in x['sha256']) for x in rows): raise ValueError('Digest provider non valido')
+    from dependency_paths import validate_entries
+    for row in rows: validate_entries(row.get('dependency_dirs',[]))
     return rows
 def approved(): return read_registry(CONFIG)
 def atomic_registry(path,rows):
@@ -58,8 +60,12 @@ def restore_registry():
     for row in previous:
         try:
             p=Path(row['path']).resolve(strict=True)
-            if str(p).casefold()==row['path'].casefold() and sha256(p)==row['sha256']: valid.append(row)
-        except OSError: continue
+            if str(p).casefold()!=row['path'].casefold() or sha256(p)!=row['sha256']: continue
+            if row.get('dependency_dirs'):
+                from dependency_paths import verified_dirs
+                verified_dirs(str(p),row['dependency_dirs'],pe_bits,sha256)
+            valid.append(row)
+        except (OSError,ValueError,struct.error): continue
     atomic_registry(CONFIG,valid)
     return len(valid),len(previous)-len(valid)
 def approve(path,expected=None):
@@ -84,14 +90,21 @@ def check_module(path):
         raise MiddlewareArchitecture()
     return str(p)
 _dll_dir=None
+_dependency_handles=[]
 _native_module=None
 def prepare_windows_module(path):
     if os.name!='nt': return
     import ctypes
     from runtime_guard import MiddlewareDependency,MiddlewareArchitecture,MiddlewareInitialization,MiddlewareEntryPoint
-    global _dll_dir,_native_module
+    global _dll_dir,_native_module,_dependency_handles
     if not ctypes.windll.kernel32.SetDefaultDllDirectories(0x00001000):
         raise MiddlewareInitialization()
+    from dependency_paths import verified_dirs
+    from runtime_guard import MiddlewareDependencyChanged
+    row=next((x for x in approved() if x['path'].casefold()==str(Path(path).resolve()).casefold()),None)
+    try: dirs=verified_dirs(path,row.get('dependency_dirs',[]),pe_bits,sha256) if row and row.get('dependency_dirs') else []
+    except (OSError,ValueError,struct.error): raise MiddlewareDependencyChanged() from None
+    _dependency_handles=[os.add_dll_directory(d) for d in dirs]
     _dll_dir=os.add_dll_directory(str(Path(path).parent))
     try:
         _native_module=ctypes.WinDLL(path,winmode=0x00001100)
@@ -151,3 +164,16 @@ def scan(path):
         except Exception as e: row['note']=type(e).__name__
         rows.append(row)
     return rows
+
+def configure_dependency(module,entry=None,remove=False):
+    from dependency_paths import verified_dirs
+    rows=approved(); target=next((x for x in rows if x['path'].casefold()==module.casefold()),None)
+    if target is None: raise ValueError('Middleware non registrato')
+    if sha256(module)!=target['sha256']: raise ValueError('Middleware modificato')
+    old=target.get('dependency_dirs',[])
+    if remove: new=[]
+    else:
+        new=[x for x in old if x['path'].casefold()!=entry['path'].casefold()]+[entry]
+        verified_dirs(module,new,pe_bits,sha256)
+    target['dependency_dirs']=new
+    save(rows)

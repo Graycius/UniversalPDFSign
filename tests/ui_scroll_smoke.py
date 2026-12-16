@@ -41,6 +41,14 @@ class ScrollUI(unittest.TestCase):
             top=app.scroll.canvas.winfo_rooty(); bottom=top+app.scroll.canvas.winfo_height()
             self.assertGreaterEqual(btn.winfo_rooty(),top-1)
             self.assertLessEqual(btn.winfo_rooty()+btn.winfo_height(),bottom+1)
+    def test_keyboard_navigation(self):
+        with patch.object(App,'auto_import'),patch.object(App,'watch_cards'):
+            app=App(self.root); self.layout()
+            self.root.focus_force(); self.layout()
+            self.root.event_generate('<Control-Key-2>'); self.layout()
+            self.assertEqual(app.tabs.index(app.tabs.select()),1)
+            self.root.event_generate('<Control-Key-3>'); self.layout()
+            self.assertEqual(app.tabs.index(app.tabs.select()),2)
     def test_preview_small_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'three.pdf'

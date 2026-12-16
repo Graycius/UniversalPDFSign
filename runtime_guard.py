@@ -41,6 +41,7 @@ class NativeCertificateMissing(ValueError): pass
 class NativeProviderError(RuntimeError): pass
 class MiddlewareChanged(ValueError): pass
 class MiddlewareArchitecture(ValueError): pass
+class MiddlewareDependencyChanged(OSError): pass
 class MiddlewareDependency(OSError): pass
 class MiddlewareInitialization(OSError): pass
 class MiddlewareEntryPoint(OSError): pass
@@ -61,6 +62,7 @@ def friendly_error(code):
         'InvalidSignature':'La firma prodotta non corrisponde al certificato selezionato. Nessun PDF salvato.',
         'MiddlewareChanged':'DLL modificata o non autorizzata. Registrarla nuovamente dopo verifica della provenienza.',
         'MiddlewareArchitecture':'Architettura DLL incompatibile (32/64 bit) o dipendenza con architettura errata.',
+        'MiddlewareDependencyChanged':'Dipendenze autorizzate modificate o in conflitto. Rivedere le cartelle del middleware.',
         'MiddlewareDependency':'DLL presente ma dipendenza non trovata (Windows 126). Riparare il middleware ufficiale; non copiare DLL casuali.',
         'MiddlewareInitialization':'Inizializzazione DLL non riuscita (Windows 1114 o ricerca sicura indisponibile). Verificare installazione e servizi del produttore.',
         'MiddlewareEntryPoint':'Funzione PKCS#11 o dipendenza incompatibile (Windows 127). Selezionare il modulo PKCS#11 ufficiale.',

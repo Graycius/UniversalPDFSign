@@ -21,6 +21,12 @@ def main():
         elif cmd=='sign':
             from pdf_engine import sign_pdf
             result=sign_pdf(req)
+        elif cmd=='eu_sync':
+            import asyncio,eu_trust
+            result=asyncio.run(eu_trust.sync(req.get('scope','IT'),req.get('refresh',False)))
+        elif cmd=='eu_verify':
+            import asyncio,eu_trust
+            result=asyncio.run(eu_trust.verify(req['source'],req.get('scope','IT')))
         elif cmd=='verify':
             from pdf_engine import verify
             result=verify(req['source'],req.get('roots',[]),req.get('online',False))

@@ -67,6 +67,12 @@ def inspect_candidates(extra=None):
         r['registered']=bool(r['sha256'] and old.get(r['path'].casefold(),{}).get('sha256')==r['sha256'])
         r['eligible']=bool(r['bits'] in (32,64) and r['status']=='Valid' and r['signer'] and r['sha256'])
     return rows,notes
+def inspect_dependency(module,folder):
+    from dependency_paths import inventory
+    row=inventory(folder,mw.pe_bits(module),mw.pe_bits,mw.sha256)
+    paths=[str(Path(row['path'])/x['name']) for x in row['dlls']]
+    signatures=signature_inventory(paths)
+    return row,[dict(name=x['name'],status=signatures.get(p,{}).get('status','Unknown'),signer=signatures.get(p,{}).get('signer','')) for x,p in zip(row['dlls'],paths)]
 def inspect_manual(path):
     p=Path(path).resolve(strict=True)
     if p.suffix.lower()!='.dll' or not has_pkcs11_export(p): raise ValueError('La DLL non espone C_GetFunctionList (PKCS#11)')

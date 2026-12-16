@@ -10,13 +10,14 @@ import webbrowser
 import runtime_guard as rg
 def worker(req):
     cmd=[str(Path(sys.executable).parent.parent/'UniversalMiddleware'/'UniversalMiddleware.exe')] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('worker.py'))]
-    return rg.request(cmd,req,timeout=240)
+    return rg.request(cmd,req,timeout=720 if req.get('command') in ('eu_sync','eu_verify') else 240)
 class App:
     def __init__(self,root):
         self.root=root; root.title('Universal PDF Sign '+mw.VERSION); fit_window(root,1100,800)
         self.files=[]; self.rows=[]; self.roots=[]; self.buttons=[]; self.busy=False; self.batch_active=False; self.q=queue.Queue(); self.card_state=None; self.card_inventory={'readers':[]}; self.card_status=tk.StringVar(value='Ricerca lettori PC/SC…'); self.card_job=False; self.card_q=queue.Queue()
         self.status=tk.StringVar(value='Ricerca automatica dei middleware installati.')
         self.last_report=''; self.last_inventory=''; self.scan_notes=''
+        self.eu_mode=tk.BooleanVar(value=True); self.eu_scope=tk.StringVar(value='IT'); self.eu_status=tk.StringVar(value='Liste UE non ancora sincronizzate')
         style=ttk.Style(root)
         if 'vista' in style.theme_names(): style.theme_use('vista')
         style.configure('TButton',padding=(10,6)); style.configure('Treeview',rowheight=27); style.configure('TNotebook.Tab',padding=(15,9))
@@ -25,10 +26,19 @@ class App:
         self.scroll=ScrollArea(root,padding=16); self.scroll.pack(fill='both',expand=True)
         outer=self.scroll.content
         ttk.Label(outer,text='Universal PDF Sign',font=('Segoe UI',22,'bold')).pack(anchor='w')
-        ttk.Label(outer,text='Firma locale • PKCS#11 • ATe Difesa • Anteprima tecnica non certificata').pack(anchor='w')
-        tabs=ttk.Notebook(outer); tabs.pack(fill='both',expand=True,pady=10)
-        sign=ttk.Frame(tabs,padding=12); dev=ttk.Frame(tabs,padding=12); val=ttk.Frame(tabs,padding=12)
-        for f,n in [(sign,'Firma PDF'),(dev,'Dispositivi e driver'),(val,'Verifica e fiducia')]: tabs.add(f,text=n)
+        ttk.Label(outer,text='Firma e verifica documenti PDF • Windows / PKCS#11 • Anteprima tecnica').pack(anchor='w')
+        nav=ttk.Frame(outer); nav.pack(fill='x',pady=(12,3))
+        tabs=ttk.Notebook(outer); tabs.pack(fill='both',expand=True,pady=6); self.tabs=tabs
+        sign=ttk.Frame(tabs,padding=14); dev=ttk.Frame(tabs,padding=14); val=ttk.Frame(tabs,padding=14)
+        for i,(f,n) in enumerate([(sign,'Firma PDF'),(val,'Verifica e fiducia'),(dev,'Dispositivi e driver')]):
+            tabs.add(f,text=n)
+            self.btn(nav,n,lambda index=i:tabs.select(index)).pack(side='left',padx=(0,5))
+        root.bind('<Control-Key-1>',lambda e:tabs.select(0)); root.bind('<Control-Key-2>',lambda e:tabs.select(1)); root.bind('<Control-Key-3>',lambda e:tabs.select(2))
+        root.bind('<Control-o>',lambda e:self.pick() if not self.busy and not self.batch_active else None)
+        root.bind('<F5>',lambda e:self.scan())
+        root.bind('<Control-Shift-V>',lambda e:self.start_verify() if not self.busy and not self.batch_active else None)
+        root.bind('<F1>',lambda e:messagebox.showinfo('Guida tastiera','Ctrl+1 Firma, Ctrl+2 Verifica, Ctrl+3 Dispositivi, Ctrl+O Aggiungi PDF, Ctrl+Shift+V Verifica, F5 Rileva certificati. Tab e Shift+Tab per spostare il focus.',parent=self.root))
+        ttk.Label(sign,text='Ctrl+O: aggiungi PDF  •  F5: rileva certificati  •  F1: guida tastiera',wraplength=700).pack(anchor='w')
         ttk.Label(sign,text='1. Scegli i documenti',font=('Segoe UI',12,'bold')).pack(anchor='w')
         docbar=ttk.Frame(sign); docbar.pack(fill='x',pady=3)
         self.btn(docbar,'Aggiungi PDF…',self.pick).pack(side='left')
@@ -58,21 +68,38 @@ class App:
         self.buttons[-1].configure(style='Primary.TButton')
         ttk.Label(dev,text='Autorizzare solo DLL ufficiali e verificate.').pack(anchor='w')
         ttk.Label(dev,textvariable=self.card_status,wraplength=950).pack(anchor='w',pady=4)
+        ttk.Label(dev,text='1. Rileva e autorizza i middleware',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,4))
         bar=ttk.Frame(dev); bar.pack(fill='x')
         for n,f in [('Importa tutti i driver',self.auto_import),('Cerca in cartella',self.search_folder),('Registra DLL',self.add),('Rimuovi driver',self.remove),('Rileva certificati',self.scan)]: self.btn(bar,n,f).pack(side='left',padx=3)
+        ttk.Label(dev,text='2. Installa o ripara i driver',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,4))
         bar2=ttk.Frame(dev); bar2.pack(fill='x',pady=4)
         self.btn(bar2,'Middleware inclusi offline',self.install_bundled).pack(side='left',padx=3)
         self.btn(bar2,'Driver mancanti / siti ufficiali',self.portals).pack(side='left',padx=3)
         self.btn(bar2,'Installa pacchetto ufficiale locale',self.install_local).pack(side='left',padx=3)
+        ttk.Label(dev,text='3. Diagnostica e percorsi avanzati',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,4))
         bar3=ttk.Frame(dev); bar3.pack(fill='x',pady=4)
         self.btn(bar3,'Scarica OpenSC ufficiale',self.install_opensc).pack(side='left')
         self.btn(bar3,'Esporta diagnostica',self.export_diagnostics).pack(side='left',padx=3)
         self.btn(bar3,'Ripristina registro',self.restore_registry).pack(side='left',padx=3)
         self.btn(bar3,'Versioni / ripristino',lambda:webbrowser.open('https://github.com/Graycius/IPTM/releases')).pack(side='left',padx=3)
+        depbar=ttk.Frame(dev); depbar.pack(fill='x',pady=4)
+        self.btn(depbar,'Aggiungi cartella dipendenze DLL',self.add_dependency).pack(side='left')
+        self.btn(depbar,'Rimuovi cartelle dipendenze',self.remove_dependency).pack(side='left',padx=4)
         log_frame,self.log=with_scroll(dev,tk.Text,state='disabled',wrap='word',height=12,width=70); log_frame.pack(fill='both',expand=True,pady=8)
+        ttk.Label(val,text='1. Fonte di fiducia',font=('Segoe UI',12,'bold')).pack(anchor='w')
+        ttk.Checkbutton(val,text='Usa Trusted List ufficiali UE/SEE (verifica online)',variable=self.eu_mode).pack(anchor='w',pady=4)
+        eurow=ttk.Frame(val); eurow.pack(fill='x')
+        ttk.Label(eurow,text='Territorio (IT = Italia, ALL = UE/SEE)').pack(side='left')
+        from eu_trust import EU_TERRITORIES
+        ttk.Combobox(eurow,textvariable=self.eu_scope,values=('IT','ALL',*sorted(EU_TERRITORIES-{'IT'})),state='readonly',width=7).pack(side='left',padx=5)
+        self.btn(eurow,'Aggiorna liste UE',self.sync_eu).pack(side='left')
+        ttk.Label(val,textvariable=self.eu_status,wraplength=750).pack(anchor='w',pady=5)
+        ttk.Label(val,text='La verifica europea non equivale a una certificazione della firma; le liste incomplete o scadute sono segnalate.',wraplength=720).pack(anchor='w')
+        ttk.Label(val,text='Fiducia manuale / firma LT-LTA',font=('Segoe UI',11,'bold')).pack(anchor='w',pady=(8,2))
         self.btn(val,'Seleziona ancore PEM/DER (fiducia manuale)',self.pick_roots).pack(anchor='w')
         self.rootlabel=ttk.Label(val,text='Nessuna ancora selezionata'); self.rootlabel.pack(anchor='w')
         ttk.Checkbutton(val,text='Autorizzo rete per revoca e validazione (LT/LTA)',variable=self.online).pack(anchor='w')
+        ttk.Label(val,text='2. Verifica e salva il rapporto',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(10,2))
         verifybar=ttk.Frame(val); verifybar.pack(fill='x')
         self.btn(verifybar,'Verifica PDF…',self.start_verify).pack(side='left')
         self.btn(verifybar,'Rimuovi ancore',self.clear_roots).pack(side='left',padx=3)
@@ -247,6 +274,33 @@ class App:
             if not messagebox.askyesno('Autorizza middleware',prompt+'\nEseguire codice nativo con i propri privilegi?',parent=self.root): return
             self.run(lambda:mw.approve(row['path'],expected=row['sha256']),lambda _:self.scan())
         self.run(lambda:dm.inspect_manual(p),ready)
+    def add_dependency(self):
+        def pick(module):
+            folder=filedialog.askdirectory(title='Cartella bin ufficiale del middleware',parent=self.root)
+            if not folder: return
+            def ready(result):
+                entry,signatures=result
+                lines=[entry['path'],'Queste DLL potranno essere caricate con i privilegi dell’utente. Verificare il produttore.']
+                lines.extend(x['name']+' | '+x['status']+' | '+x['signer'] for x in signatures)
+                d=tk.Toplevel(self.root); d.title('Autorizza dipendenze DLL'); fit_window(d,850,500); d.transient(self.root); d.grab_set()
+                area=ScrollArea(d,padding=12); area.pack(fill='both',expand=True)
+                frame,log=with_scroll(area.content,tk.Text,wrap='word',height=14,width=70); frame.pack(fill='both',expand=True)
+                log.insert('1.0','\n'.join(lines)); log.configure(state='disabled')
+                def accept():
+                    d.destroy(); self.run(lambda:mw.configure_dependency(module,entry),lambda _:self.scan())
+                ttk.Button(area.content,text='Autorizza cartella e hash',command=accept).pack(side='left',pady=6)
+                ttk.Button(area.content,text='Annulla',command=d.destroy).pack(side='right',pady=6)
+            self.run(lambda:dm.inspect_dependency(module,folder),ready)
+        self.dialog_select(mw.approved(),'Seleziona il middleware',pick)
+    def remove_dependency(self):
+        def remove(module):
+            if messagebox.askyesno('Dipendenze','Rimuovere tutte le cartelle aggiuntive per questo middleware?',parent=self.root): self.run(lambda:mw.configure_dependency(module,remove=True),lambda _:self.scan())
+        self.dialog_select(mw.approved(),'Seleziona il middleware',remove)
+    def sync_eu(self):
+        if not messagebox.askyesno('Liste UE','Scaricare e autenticare le liste ufficiali e i pivot? È necessario accesso a Internet.',parent=self.root): return
+        scope=self.eu_scope.get()
+        def done(info): self.eu_status.set('Liste autenticate: '+', '.join(info['loaded'])+' | Scadenza minima: '+info['expires']+' | Mancanti: '+', '.join(info['missing'])+' | Errori: '+str(info['errors']))
+        self.run(lambda:worker({'command':'eu_sync','scope':scope,'refresh':True}),done)
     def restore_registry(self):
         if not messagebox.askyesno('Ripristino registro','Ripristinare le autorizzazioni della copia precedente? Le DLL mancanti o modificate saranno escluse.',parent=self.root): return
         def done(result):
@@ -397,16 +451,20 @@ class App:
     def start_verify(self):
         p=filedialog.askopenfilename(filetypes=[('PDF','*.pdf')])
         if not p: return
+        roots=list(self.roots); online=self.online.get(); eu=self.eu_mode.get(); scope=self.eu_scope.get()
+        if eu and not messagebox.askyesno('Verifica UE','Autorizzare collegamenti alle liste ufficiali e ai servizi di revoca? Il documento resta locale.',parent=self.root): return
         self.last_report=''; self.write(self.report,'Verifica in corso…')
-        roots=list(self.roots); online=self.online.get()
         def done(rows):
             from datetime import datetime,timezone
             parts=[p,'Verifica tecnica, non rapporto qualificato.',datetime.now(timezone.utc).isoformat()]
             if not rows: parts.append('Nessuna firma incorporata.')
             for r in rows: parts.append(r['field']+'\n'+(r['error'] if 'error' in r else f"Integrità: {r['intact']} | Firma: {r['valid']} | Fiducia: {('non conclusiva' if r['trusted'] is None else 'attendibile' if r['trusted'] else 'non attendibile')} | DocMDP: {r['docmdp_ok']}")+'\nMarca temporale: '+r.get('timestamp','non conclusiva')+' | Revoca: '+r.get('revocation','non conclusiva')+'\n'+r['details'])
+            for row in rows:
+                if 'eu_result' in row:
+                    parts.append(row['field']+' — AdES UE: '+row['eu_result']+'\nCertificato: '+row.get('eu_certificate','non conclusivo')+' | Tipo: '+row.get('eu_type','')+'\nCopertura: '+str(row.get('eu_scope',{})))
             self.last_report='\n\n'.join(parts)
             self.write(self.report,self.last_report)
-        self.run(lambda:worker({'command':'verify','source':p,'roots':roots,'online':online}),done)
+        self.run(lambda:worker({'command':'eu_verify','source':p,'scope':scope} if eu else {'command':'verify','source':p,'roots':roots,'online':online}),done)
 if __name__=='__main__':
     root=tk.Tk(); root.withdraw()
     try:
