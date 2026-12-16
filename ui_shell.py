@@ -112,7 +112,7 @@ def build(app,root):
     app.review_summary=tk.StringVar()
     app.verify_summary=tk.StringVar(value='Nessuna verifica eseguita.')
     app.verify_mode=tk.StringVar(value='eu')
-    app.pages={}
+    app.pages={}; app.repair_buttons=[]
     head=ttk.Frame(root,style='Hero.TFrame',padding=(18,12)); head.pack(fill='x')
     ttk.Label(head,text='Universal PDF Sign',style='HeroTitle.TLabel').pack(side='left')
     ttk.Label(head,text='PDF  /  '+app.version,style='Hero.TLabel').pack(side='right',padx=4)
@@ -175,6 +175,7 @@ def build_home(app,p):
     text(status,'Opzioni di firma rilevate. Un certificato Windows può essere presente anche se la carta è scollegata.','Card.TLabel').pack(anchor='w')
     ttk.Label(status,textvariable=app.card_status,style='Card.TLabel',wraplength=650).pack(anchor='w',pady=6)
     button_group(app,status,[('Configura o risolvi problemi',lambda:app.navigate('devices')),('Rileva di nuovo',app.scan)])
+    repair=button(app,status,'Ripristina servizio Smart Card',app.repair_smartcard,True); repair.pack(anchor='w',pady=(4,0)); app.repair_buttons.append(repair)
     text(p,'Non serve conoscere PKCS#11 o i profili PAdES per una firma standard. Per problemi, apri Dispositivi o Guida.').pack(anchor='w')
 def build_sign(app,p):
     title(p,'Firma documenti','Tre passaggi semplici. La firma viene eseguita soltanto dopo la conferma esplicita.')
@@ -247,6 +248,8 @@ def build_verify(app,p):
 def build_devices(app,p):
     title(p,'Dispositivi e assistenza','Se la firma non trova la smart card, prova nell’ordine le azioni qui sotto.')
     ttk.Label(p,textvariable=app.card_status,wraplength=710,style='Body.TLabel').pack(anchor='w',pady=5)
+    repair=button(app,p,'Ripristina servizio Smart Card',app.repair_smartcard,True); repair.pack(anchor='w',pady=4); app.repair_buttons.append(repair)
+    text(p,'Se il servizio non è disponibile, usa il pulsante di ripristino. Non serve reinstallare i driver per questo errore.').pack(anchor='w')
     for heading,detail,actions in (
         ('1. Collega il dispositivo','Inserisci la carta o il token USB, poi avvia un nuovo rilevamento.',[('Rileva certificati',app.scan)]),
         ('2. Cerca il software installato','Il programma cerca le librerie ufficiali PKCS#11 e chiede conferma prima di autorizzarle.',[('Cerca middleware',app.auto_import),('Cerca in una cartella',app.search_folder)]),
@@ -261,6 +264,7 @@ def build_devices(app,p):
         [('Aggiungi cartella dipendenze',app.add_dependency),('Rimuovi cartelle dipendenze',app.remove_dependency)],
         [('Ripristina registro',app.restore_registry),('Esporta diagnostica',app.export_diagnostics),('Versioni precedenti',app.release_page)]]:
         button_group(app,advanced,actions)
+    ttk.Label(advanced,textvariable=app.card_detail).pack(anchor='w')
     frame,app.log=with_scroll(advanced,tk.Text,state='disabled',wrap='word',height=12,width=62)
     frame.pack(fill='both',expand=True,pady=5)
 def build_help(app,p):

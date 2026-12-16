@@ -83,6 +83,17 @@ class ScrollUI(unittest.TestCase):
             with patch('app.filedialog.askopenfilename',return_value='example.pdf'),patch('app.worker',side_effect=lambda r:requests.append(r) or []),patch.object(app,'run',side_effect=lambda fn,done:done(fn())):
                 app.start_verify()
             self.assertEqual(requests,[{'command':'verify','source':'example.pdf','roots':[],'online':False}])
+    def test_pcsc_error_enables_repair(self):
+        from card_detection import pcsc_error
+        with patch.object(App,'scan'),patch.object(App,'watch_cards'):
+            app=App(self.root); self.layout()
+            app.card_update(pcsc_error(0x8010001d)); self.layout()
+            self.assertIn('Smart Card',app.card_status.get())
+            self.assertNotIn('0x',app.card_status.get())
+            self.assertEqual(app.card_detail.get(),'PC/SC 0x8010001D')
+            self.assertTrue(all(str(b.cget('state'))=='normal' for b in app.repair_buttons))
+            app.card_update(pcsc_error(0x8010002e))
+            self.assertTrue(all(str(b.cget('state'))=='disabled' for b in app.repair_buttons))
     def test_preview_small_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'three.pdf'

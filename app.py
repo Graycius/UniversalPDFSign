@@ -14,7 +14,7 @@ def worker(req):
 class App:
     def __init__(self,root):
         self.root=root; root.title('Universal PDF Sign '+mw.VERSION); fit_window(root,1100,800)
-        self.files=[]; self.rows=[]; self.roots=[]; self.buttons=[]; self.busy=False; self.batch_active=False; self.q=queue.Queue(); self.card_state=None; self.card_inventory={'readers':[]}; self.card_status=tk.StringVar(value='Ricerca lettori PC/SC…'); self.card_job=False; self.card_q=queue.Queue()
+        self.files=[]; self.rows=[]; self.roots=[]; self.buttons=[]; self.busy=False; self.batch_active=False; self.q=queue.Queue(); self.card_state=None; self.card_inventory={'readers':[]}; self.card_status=tk.StringVar(value='Ricerca lettori smart card…'); self.card_detail=tk.StringVar(value=''); self.service_action=False; self.card_job=False; self.card_q=queue.Queue()
         self.status=tk.StringVar(value='Ricerca dei certificati disponibili…')
         self.last_report=''; self.last_inventory=''; self.scan_notes=''
         self.eu_mode=tk.BooleanVar(value=True); self.eu_scope=tk.StringVar(value='IT'); self.eu_status=tk.StringVar(value='Liste UE non ancora sincronizzate')
@@ -23,11 +23,11 @@ class App:
         self.step=0
         import ui_shell
         ui_shell.build(self,root)
-        root.after(100,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); self.refresh()
+        self.poll_timer=root.after(100,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); self.refresh()
         if len(sys.argv)>1 and Path(sys.argv[1]).is_file() and Path(sys.argv[1]).suffix.lower()=='.pdf':
             self.set_files([sys.argv[1]]); self.navigate('sign')
-        root.after(350,self.scan)
-        root.after(1000,self.watch_cards)
+        self.scan_timer=root.after(350,self.scan)
+        self.card_timer=root.after(1000,self.watch_cards)
     def navigate(self,page):
         self.tabs.select(self.pages[page][0])
         scroll=self.pages[page][1]
@@ -58,6 +58,8 @@ class App:
             self.cert_summary.set('Selezionato: '+name+' | '+chosen['provider']+' | scadenza '+c['expires'][:10])
         else: self.cert_summary.set('Nessun certificato selezionato. Collega il dispositivo e premi Rileva certificati.')
         self.review_summary.set(f'Documenti: {len(self.files)}\n'+self.cert_summary.get()+'\nProfilo: '+self.profile.get()+' | Firma '+('visibile' if self.visible.get() else 'invisibile'))
+        for repair in getattr(self,'repair_buttons',[]):
+            repair.configure(state='normal' if self.service_action and not self.busy and not self.batch_active else 'disabled')
         if hasattr(self,'next_button'):
             blocked=self.busy or self.batch_active
             self.back_button.configure(state='disabled' if blocked or self.step==0 else 'normal')
@@ -89,6 +91,11 @@ class App:
         self.write(self.log,s+'\n\n'+self.last_inventory+'\n\n'+extra)
     def close(self):
         if self.busy or self.batch_active: messagebox.showwarning('Operazione in corso','Attendere il termine dell’operazione.'); return
+        for name in ('poll_timer','scan_timer','card_timer'):
+            timer=getattr(self,name,None)
+            if timer:
+                try: self.root.after_cancel(timer)
+                except tk.TclError: pass
         self.root.destroy()
     def set_buttons(self):
         for b in self.buttons: b.configure(state='disabled' if self.busy or self.batch_active else 'normal')
@@ -121,7 +128,7 @@ class App:
                 except Exception as ex:
                     if self.batch_active: self.finish_batch('Firma interrotta.')
                     messagebox.showerror('Universal PDF Sign',str(ex),parent=self.root)
-        self.root.after(100,self.poll)
+        self.poll_timer=self.root.after(100,self.poll)
     def dialog_select(self,rows,title,callback):
         if not rows: messagebox.showinfo(title,'Nessun elemento'); return
         d=tk.Toplevel(self.root); d.title(title); fit_window(d,850,400); d.transient(self.root); d.grab_set()
@@ -200,7 +207,7 @@ class App:
         self.run(lambda:dm.verify_installer(p,expected),ready)
     def watch_cards(self):
         # Poll off UI thread, never authenticate. Pause while signing or dialogs are active.
-        self.root.after(2000,self.watch_cards)
+        self.card_timer=self.root.after(2000,self.watch_cards)
         if self.busy or self.batch_active or self.root.grab_current() is not None: return
         try: inventory=self.card_q.get_nowait()
         except queue.Empty: pass
@@ -213,13 +220,32 @@ class App:
         threading.Thread(target=task,daemon=True).start()
     def card_update(self,inv):
         self.card_job=False
-        signature=tuple((r['reader'],r['present'],r['atr']) for r in inv['readers'])
+        signature=(inv.get('state',''),inv.get('code',''),tuple((r['reader'],r['present'],r['atr']) for r in inv['readers']))
         changed=signature!=self.card_state
         self.card_state=signature; self.card_inventory=inv
-        self.card_status.set('\n'.join(r['reader']+(' — Carta presente | ATR '+r['atr'] if r['present'] else ' — vuoto') for r in inv['readers']) or inv['note'])
+        self.card_status.set('\n'.join(r['reader']+(' — Carta presente' if r['present'] else ' — Inserisci la carta') for r in inv['readers']) or inv.get('note','Nessun lettore rilevato.'))
+        self.card_detail.set(('PC/SC '+inv['code']) if inv.get('code') else '')
+        self.service_action=inv.get('state')=='service'
+        self.update_ui()
         if changed and not self.busy and not self.batch_active and self.root.grab_current() is None:
             self.clear()
             self.scan()
+    def repair_smartcard(self):
+        if self.busy or self.batch_active: return
+        if os.name!='nt':
+            messagebox.showinfo('Smart Card','Funzione disponibile solo su Windows.',parent=self.root); return
+        def ready(info):
+            if info['state']=='missing':
+                messagebox.showerror('Smart Card','Il servizio Windows è assente. Rivolgiti all’amministratore del PC.',parent=self.root); return
+            disabled=info.get('disabled',False)
+            prompt=('Il servizio Smart Card risulta disabilitato. Vuoi ripristinare l’avvio manuale (su richiesta) e avviarlo? Non verranno modificati altri servizi. Se il PC è gestito, rispetta le indicazioni dell’amministratore.' if disabled else 'Vuoi avviare il servizio Smart Card di Windows? Windows potrebbe chiedere autorizzazione amministrativa.')
+            if not messagebox.askyesno('Ripristina servizio Smart Card',prompt,parent=self.root): return
+            def done(inv):
+                self.card_update(inv)
+                if not self.busy: self.scan()
+                messagebox.showinfo('Smart Card','Servizio disponibile. '+self.card_status.get(),parent=self.root)
+            self.run(lambda:cd.repair_service(allow_enable=disabled),done)
+        self.run(cd.service_status,ready)
     def install_opensc(self):
         if not messagebox.askyesno('OpenSC','Scaricare il pacchetto ufficiale OpenSC x64 0.27.1? Verranno verificati checksum e firma Authenticode. L’installazione richiede consenso e può richiedere privilegi amministrativi.'): return
         def ready(result):
@@ -351,7 +377,7 @@ class App:
     def export_report(self): self.export_text(self.last_report,'Esporta rapporto tecnico')
     def export_diagnostics(self):
         # Never include PIN, certificate subject, ATR or raw IPC in exported diagnostic.
-        self.export_text('Universal PDF Sign '+mw.VERSION+'\n'+self.scan_notes+'\n'+self.last_inventory,'Esporta diagnostica (percorsi e produttori)')
+        self.export_text('Universal PDF Sign '+mw.VERSION+'\n'+self.card_status.get()+'\n'+self.card_detail.get()+'\n'+self.scan_notes+'\n'+self.last_inventory,'Esporta diagnostica (percorsi e produttori)')
     def preview(self):
         s=self.docs.curselection()
         if s and os.name=='nt':
