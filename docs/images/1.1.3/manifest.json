@@ -1,0 +1,57 @@
+{
+  "version": "1.1.3",
+  "source_commit": "4f93f9caf96394dc229517c87a13fb8fb0f3555b",
+  "run_id": 49781163640,
+  "artifact_id": 16991700352,
+  "demo_data": true,
+  "images": [
+    {
+      "file": "01-home.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "eeb2469c09473b165b472262e3e7e44e8eb86e04b4a951988d6b9100ed7c9e02"
+    },
+    {
+      "file": "02-documenti.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "a18760968061273ee39833afd7b77daf50d3a4e1642953f99edfd08d861c91bb"
+    },
+    {
+      "file": "03-certificato.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "4eb9893196f513cb373bcd88ec755bf06b023652f33582ec5be06373a7783e47"
+    },
+    {
+      "file": "04-conferma.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "548c81e3575911a7d3c78cc7a3199d0a714c3e36fe62b072df61a1b1a48aa92c"
+    },
+    {
+      "file": "05-verifica.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "18573bd5075a6d8c5c0c5bf8fc985b38226fc258b0c13da7c11296ab583b2f1b"
+    },
+    {
+      "file": "06-dispositivi.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "12b7b2a0740ea11d659939916bacc06144522d88f19882a56694e29601e58a0e"
+    },
+    {
+      "file": "07-guida.png",
+      "width": 1000,
+      "height": 720,
+      "sha256": "a6d455dbb8d18842deabb8a0921b5f96c1d860ffb50dd58cc2679899fc56c80d"
+    },
+    {
+      "file": "08-home-compatta.png",
+      "width": 640,
+      "height": 420,
+      "sha256": "cffcc61c0e46e310765c44330678b9af0a133b330ef1d0fc6f6744955d4c96ca"
+    }
+  ]
+}
