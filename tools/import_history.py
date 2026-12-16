@@ -51,8 +51,49 @@ def check_paths(cwd,commit):
     for p in paths:
         if p in ROOTS or re.fullmatch(r"AUDIT-[0-9.]+\.md",p) or p.startswith(("build/","tests/",".github/workflows/")): continue
         raise RuntimeError("Unexpected path in historical tree: "+p)
+def hydrate_lfs(cwd,commits):
+    pointers={}
+    visited=set()
+    for commit in commits:
+        for line in git(cwd,"ls-tree","-r","-l",commit).splitlines():
+            meta,name=line.split("\t",1)
+            mode,typ,blob,size=meta.split()
+            if typ!="blob" or int(size)>512 or blob in visited: continue
+            visited.add(blob)
+            data=git(cwd,"cat-file","-p",blob)
+            if not data.startswith("version https://git-lfs.github.com/spec/v1\n"): continue
+            match=re.search(r"^oid sha256:([a-f0-9]{64})$",data,re.M)
+            length=re.search(r"^size ([0-9]+)$",data,re.M)
+            if not match or not length: raise RuntimeError("Invalid LFS pointer: "+name)
+            oid=match.group(1); size=int(length.group(1))
+            pointers[oid]=(Path(name).name,size)
+    releases=[r for r in pages("repos/"+SOURCE+"/releases?per_page=100") if r["tag_name"].startswith(PREFIX)]
+    objects=Path(git(cwd,"rev-parse","--absolute-git-dir"))/"lfs"/"objects"
+    missing=[]
+    for oid,(name,size) in pointers.items():
+        dest=objects/oid[:2]/oid[2:4]/oid
+        if dest.is_file() and dest.stat().st_size==size and sha(dest)==oid: continue
+        candidates=[a for r in releases for a in r["assets"] if a["name"]==name and a["size"]==size and (not a.get("digest") or a["digest"]=="sha256:"+oid)]
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        for a in candidates:
+            tmp=dest.with_suffix(".tmp")
+            try:
+                if get_asset(SOURCE,a,tmp)==oid:
+                    os.replace(tmp,dest); break
+            finally:
+                tmp.unlink(missing_ok=True)
+        if not dest.is_file(): missing.append((oid,size))
+    if missing:
+        # Official source LFS for any object not also available as a release asset.
+        call("git","lfs","fetch","--all","origin","refs/heads/"+BRANCH,cwd=cwd)
+    for oid,(name,size) in pointers.items():
+        p=objects/oid[:2]/oid[2:4]/oid
+        if not p.is_file() or p.stat().st_size!=size or sha(p)!=oid:
+            raise RuntimeError("Missing or corrupt LFS object: "+name)
+    print("Verified LFS objects:",len(pointers),flush=True)
+
 def history(cwd):
-    call("git","clone","--filter=blob:none","--no-checkout","--single-branch","--no-tags",
+    call("git","clone","--depth=36","--no-checkout","--single-branch","--no-tags",
          "--branch","universal-pdf-sign","https://github.com/"+SOURCE+".git",str(cwd))
     git(cwd,"config","credential.helper","")
     git(cwd,"config","--add","credential.helper","!gh auth git-credential")
@@ -94,14 +135,19 @@ def history(cwd):
         if not re.fullmatch(r"universal-pdf-sign-v[0-9]+(?:\.[0-9]+)+",tag):
             raise RuntimeError("Unexpected historical tag: "+tag)
         tmpref="refs/original-pdf-tags/"+tag
-        git(cwd,"fetch","--no-tags","origin",ref+":"+tmpref)
+        git(cwd,"fetch","--depth=1","--no-tags","origin",ref+":"+tmpref)
         old=git(cwd,"rev-parse",tmpref+"^{commit}")
         if old not in mapping: raise RuntimeError("Tag outside PDF Sign history: "+tag)
         new=mapping[old]
         git(cwd,"update-ref",ref,new)
         tags[tag]={"original":old,"migrated":new}
-    # Fetch only LFS objects reachable from rewritten project history, not IPTM ancestors.
-    call("git","lfs","fetch","--all","origin","refs/heads/"+BRANCH,cwd=cwd)
+    # All selected trees are materialised (no promisor/partial clone).
+    # Resolve pointers from verified original release assets, not unrelated IPTM history.
+    info={"source_head":LAST,"first_project_commit":FIRST,"history_head":previous,"commits":mapping,"tags":tags}
+    report=Path("migration-report")
+    report.mkdir(exist_ok=True)
+    (report/"history-map.json").write_text(json.dumps(info,indent=2),encoding="utf-8")
+    hydrate_lfs(cwd,list(mapping.values()))
     call("git","lfs","push","--all","target","refs/heads/"+BRANCH,cwd=cwd)
     specs=["refs/heads/"+BRANCH+":refs/heads/"+BRANCH]+["refs/tags/"+t+":refs/tags/"+t for t in tags]
     call("git","push","--atomic","target",*specs,cwd=cwd)
