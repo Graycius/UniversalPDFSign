@@ -2,9 +2,9 @@
 
 **Firma e verifica digitalmente i tuoi PDF su Windows, con una procedura guidata.**
 
-Autore e sviluppatore: **Vito Strano** · Versione **1.1.3 Full Edition** · Anteprima tecnica
+Autore e sviluppatore: **Vito Strano** · Versione **1.1.4 Full Edition** · Anteprima tecnica
 
-[Scarica il Setup Windows (118,57 MB)](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Setup.exe) · [Scarica il Portable ZIP (148,57 MB)](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Portable.zip) · [Tutte le versioni](https://github.com/Graycius/UniversalPDFSign/releases)
+[Scarica il Setup Windows](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/UniversalPDFSign-1.1.4-Setup.exe) · [Scarica il Portable ZIP](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/UniversalPDFSign-1.1.4-Portable.zip) · [Tutte le versioni](https://github.com/Graycius/UniversalPDFSign/releases)
 
 ![Home reale di Universal PDF Sign 1.1.3: pulsanti Inizia a firmare e Verifica un PDF](docs/images/1.1.3/01-home.png)
 
@@ -41,9 +41,9 @@ Non serve installare Python, un server web, WordPress o un database. Per firma s
 
 ### Passo 1 — Scarica il programma
 
-Apri la [pagina ufficiale della versione 1.1.3](https://github.com/Graycius/UniversalPDFSign/releases/tag/universal-pdf-sign-v1.1.3). Nella sezione **Assets** scegli **UniversalPDFSign-1.1.3-Setup.exe**.
+Apri la [pagina ufficiale della versione 1.1.4](https://github.com/Graycius/UniversalPDFSign/releases/tag/universal-pdf-sign-v1.1.4). Nella sezione **Assets** scegli **UniversalPDFSign-1.1.4-Setup.exe**.
 
-[Download diretto Setup](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Setup.exe) · [File di controllo SHA-256](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Setup.exe.sha256)
+[Download diretto Setup](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/UniversalPDFSign-1.1.4-Setup.exe) · [File di controllo SHA-256](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/UniversalPDFSign-1.1.4-Setup.exe.sha256)
 
 Non scaricare i file **Source code (zip)** o **Source code (tar.gz)** per installare il programma: sono destinati a chi sviluppa il software.
 
@@ -52,14 +52,14 @@ Non scaricare i file **Source code (zip)** o **Source code (tar.gz)** per instal
 Il Setup ufficiale è accompagnato dal suo SHA-256. Chi desidera verificarlo può aprire PowerShell nella cartella del download ed eseguire:
 
 ```powershell
-Get-FileHash .\UniversalPDFSign-1.1.3-Setup.exe -Algorithm SHA256
+Get-FileHash .\UniversalPDFSign-1.1.4-Setup.exe -Algorithm SHA256
 ```
 
 Confronta il valore con il contenuto del file `.sha256` pubblicato nella stessa release. Se i valori non coincidono, non eseguire il file. Il checksum controlla l'integrità rispetto alla release, ma non sostituisce una firma digitale del produttore.
 
 ### Passo 3 — Avvia il Setup
 
-1. Apri **Esplora file → Download** e fai doppio clic su `UniversalPDFSign-1.1.3-Setup.exe`.
+1. Apri **Esplora file → Download** e fai doppio clic su `UniversalPDFSign-1.1.4-Setup.exe`.
 2. Segui le schermate di installazione in italiano. Quando viene proposta la cartella, puoi lasciare quella predefinita.
 3. Prosegui con **Avanti** dove disponibile, poi **Installa**.
 4. A installazione conclusa, lascia selezionata **Avvia Universal PDF Sign**, se desideri aprirlo subito, e premi **Fine**.
@@ -80,8 +80,8 @@ Se il contatore dei certificati è zero, non è un errore dell'installazione: co
 
 ## 3. Versione Portable senza installazione
 
-1. Scarica [UniversalPDFSign-1.1.3-Portable.zip](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Portable.zip).
-2. Se vuoi controllare l'integrità, confronta il suo SHA-256 con [il checksum pubblicato](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/UniversalPDFSign-1.1.3-Portable.zip.sha256).
+1. Scarica [UniversalPDFSign-1.1.4-Portable.zip](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/UniversalPDFSign-1.1.4-Portable.zip).
+2. Se vuoi controllare l'integrità, confronta il suo SHA-256 con [il checksum pubblicato](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/UniversalPDFSign-1.1.4-Portable.zip.sha256).
 3. Fai clic destro sullo ZIP e scegli **Estrai tutto**. Non avviare gli EXE direttamente dall'archivio.
 4. Apri la cartella estratta e fai doppio clic su **Avvia.cmd**. Puoi anche avviare `UniversalPDFSign\UniversalPDFSign.exe`.
 
@@ -104,7 +104,7 @@ Il programma può rilevare certificati sia nell'archivio personale Windows (CAPI
 
 ### Se il driver manca: installazione offline
 
-Nella Full Edition 1.1.3 sono inclusi gli installer originali seguenti, con i relativi sorgenti e avvisi di licenza:
+Nella Full Edition 1.1.4 sono inclusi gli installer originali seguenti, con i relativi sorgenti e avvisi di licenza:
 
 | Middleware | 32 bit | 64 bit |
 | --- | --- | --- |
@@ -252,13 +252,13 @@ La scheda **Guida** include l'opzione tema nativo per l'accessibilità. Puoi usa
 
 La firma usa PKCS#11 x86/x64 o CAPI/CNG; la chiave privata rimane nel dispositivo/provider. I worker separati limitano l'impatto di errori nativi, ma non sono una sandbox completa. Le DLL autorizzate e le dipendenze inventariate vengono controllate e bloccate contro modifiche durante l'uso. La verifica UE usa liste autenticate e prove di esistenza per la valutazione storica; la fiducia resta non conclusiva quando mancano evidenze sufficienti.
 
-La 1.1.3 usa compressione lossless LZMA2/ultra per il Setup e ZIP Deflate 9 per il Portable, senza UPX né riscrittura dei binari dei produttori. I pacchetti della release vengono verificati con manifest e checksum. Il [rapporto dimensioni](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/package-size-report.json) e il [manifest dei middleware](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.3/manifest.json) sono pubblici.
+La 1.1.4 usa compressione lossless LZMA2/ultra per il Setup e ZIP Deflate 9 per il Portable, senza UPX né riscrittura dei binari dei produttori. I pacchetti della release vengono verificati con manifest e checksum. Il [rapporto dimensioni](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/package-size-report.json) e il [manifest dei middleware](https://github.com/Graycius/UniversalPDFSign/releases/download/universal-pdf-sign-v1.1.4/manifest.json) sono pubblici.
 
-**Nota sui pacchetti:** la guida illustrata aggiornata è sempre disponibile su GitHub. I binari originali della 1.1.3, pubblicati prima della revisione della guida, restano invariati; le compilazioni successive includono anche le immagini e i documenti locali collegati dal README.
+**Nota sui pacchetti:** la guida illustrata aggiornata è sempre disponibile su GitHub. La 1.1.4 include anche le immagini e i documenti locali collegati dal README. Le release precedenti rimangono inalterate.
 
-**Collaudo automatico:** [GitHub Actions 1.1.3](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640) completato con successo, inclusi test di integrazione SoftHSM, worker x86/x64, CAPI/CNG e verifica ZIP. I controlli online delle liste e UI Automation sono diagnostici e non bloccanti. Non equivalgono a collaudo con carte fisiche, certificazione eIDAS o test umano di accessibilità.
+**Collaudo automatico di riferimento:** [GitHub Actions del ramo 1.1.3 aggiornato](https://github.com/Graycius/UniversalPDFSign/actions/runs/49786567728) completato con successo, inclusi test di integrazione SoftHSM, worker x86/x64, CAPI/CNG e verifica ZIP. I controlli online delle liste e UI Automation sono diagnostici e non bloccanti. Non equivalgono a collaudo con carte fisiche, certificazione eIDAS o test umano di accessibilità. La CI della 1.1.4 è consultabile nelle [Actions](https://github.com/Graycius/UniversalPDFSign/actions). Per il collaudo reale usare il [protocollo hardware](docs/COLLAUDO-HARDWARE.md).
 
-[Schermate originali della build (artifact ZIP)](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640/artifacts/16991700352) · [Audit 1.1.3](docs/AUDIT.md#113) · [Autore](AUTHORS.md)
+[Schermate originali della build (artifact ZIP)](https://github.com/Graycius/UniversalPDFSign/actions/runs/49781163640/artifacts/16991700352) · [Audit](docs/AUDIT.md#114) · [Autore](AUTHORS.md)
 
 <details>
 <summary>Compilazione per sviluppatori (non necessaria per usare il programma)</summary>

@@ -80,10 +80,10 @@ def main():
     parser.add_argument('--require-full',action='store_true')
     args=parser.parse_args()
     profile,installers=validate_drivers(Path('package'),args.require_full)
-    name='UniversalPDFSign-1.1.3-Portable'
+    name='UniversalPDFSign-1.1.4-Portable'
     out=Path('dist')/(name+'.zip')
     rows=make_zip(Path('package'),out,name)
-    setup=Path('dist/UniversalPDFSign-1.1.3-Setup.exe')
+    setup=Path('dist/UniversalPDFSign-1.1.4-Setup.exe')
     baseline={'setup':120929724,'portable':145595251}
     current={'setup':setup.stat().st_size,'portable':out.stat().st_size}
     report={'distribution':profile,'middleware_installers':installers,'baseline_1.1.1_bytes':baseline,'compact_1.1.2_bytes':{'setup':56778838,'portable':81914464},'current_bytes':current,

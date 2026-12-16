@@ -2,6 +2,10 @@
 
 Sintesi delle principali modifiche. I dettagli tecnici originali restano nella [raccolta audit](AUDIT.md), nella cronologia Git e nelle [release](https://github.com/Graycius/UniversalPDFSign/releases). La guida aggiornata è il [README](../README.md).
 
+## 1.1.4
+
+Release di manutenzione: guida illustrata completa disponibile offline nel Setup e Portable, controlli di coerenza della documentazione, verifica della distribuzione e protocollo di collaudo hardware. Il motore di firma è quello della 1.1.3, salvo l'identificativo di versione. [Release](https://github.com/Graycius/UniversalPDFSign/releases/tag/universal-pdf-sign-v1.1.4).
+
 ## 1.1.3
 
 Manutenzione del repository dopo la pubblicazione: controlli di coerenza di versione e documentazione, immagini incluse nelle nuove build e compilazione ripetibile senza sovrascrivere una release esistente. Nessuna modifica al motore di firma della 1.1.3 pubblicata.

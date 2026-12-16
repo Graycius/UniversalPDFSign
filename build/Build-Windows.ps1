@@ -25,7 +25,7 @@ Write-Host 'PASS: compiled x64 worker'
 Copy-Item README.md package\README.md -Force
 New-Item -ItemType Directory -Force package\docs,package\docs\archive,package\build | Out-Null
 Copy-Item docs\images package\docs\images -Recurse -Force
-Copy-Item docs\AUDIT.md,docs\CHANGELOG.md package\docs\ -Force
+Copy-Item docs\AUDIT.md,docs\CHANGELOG.md,docs\COLLAUDO-HARDWARE.md package\docs\ -Force
 Copy-Item docs\archive\README.md,docs\archive\migration-verified.json package\docs\archive\ -Force
 Copy-Item build\DRIVER-LICENSES.txt package\build\DRIVER-LICENSES.txt -Force
 Copy-Item AUTHORS.md package\AUTHORS.md -Force

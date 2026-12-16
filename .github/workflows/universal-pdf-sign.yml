@@ -28,7 +28,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dependency-audit-1.1.3
+          name: dependency-audit-1.1.4
           path: dependency-audit.json
           if-no-files-found: warn
   integration:
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: actual-ui-screenshots-1.1.3
+          name: actual-ui-screenshots-1.1.4
           path: ui-screenshots/
           if-no-files-found: warn
   build:
@@ -132,7 +132,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: eu-trust-live-1.1.3
+          name: eu-trust-live-1.1.4
           path: dist/eu-trust-live.json
           if-no-files-found: warn
       - name: Inspect Windows UI Automation accessibility tree
@@ -142,7 +142,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: accessibility-uia-1.1.3
+          name: accessibility-uia-1.1.4
           path: dist/accessibility-uia.json
           if-no-files-found: warn
       - name: Create and validate portable ZIP
@@ -152,7 +152,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: UniversalPDFSign-1.1.3-Windows-x64-UNVALIDATED
+          name: UniversalPDFSign-1.1.4-Windows-x64-CI-tested
           path: |
             dist/*Setup.exe
             dist/*Portable.zip
@@ -167,7 +167,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'universal-pdf-sign-v1.1.3'
+          $tag = 'universal-pdf-sign-v1.1.4'
           # Listing must succeed; an authentication or network failure is not proof of absence.
           $tags = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
           if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing release inventory' }
@@ -178,14 +178,14 @@ jobs:
           $tagRefs = @(gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
           if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing tag inventory' }
           if ($tagRefs -contains "refs/tags/$tag") { throw 'Existing tag without a release requires explicit recovery' }
-          $exe = 'dist/UniversalPDFSign-1.1.3-Setup.exe'
+          $exe = 'dist/UniversalPDFSign-1.1.4-Setup.exe'
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$sha  UniversalPDFSign-1.1.3-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-1.1.3-Setup.exe.sha256'
-          $source = 'dist/UniversalPDFSign-1.1.3-sorgenti.zip'
+          "$sha  UniversalPDFSign-1.1.4-Setup.exe" | Set-Content -Encoding ascii 'dist/UniversalPDFSign-1.1.4-Setup.exe.sha256'
+          $source = 'dist/UniversalPDFSign-1.1.4-sorgenti.zip'
           $tracked = @(git ls-files | Where-Object { $_ -notmatch '(?i)\.(exe|zip)(\.sha256)?$' })
           git archive --format=zip --output=$source $env:GITHUB_SHA -- @tracked
           if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
-          gh release create $tag $source $exe 'dist/package-size-report.json' 'dist/UniversalPDFSign-1.1.3-Setup.exe.sha256' 'dist/UniversalPDFSign-1.1.3-Portable.zip' 'dist/UniversalPDFSign-1.1.3-Portable.zip.sha256' 'package/drivers/manifest.json' 'package/drivers/distribution.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 1.1.3 - Windows x64' --notes 'Autore Vito Strano. Distribuzione completa: OpenSC 0.27.1 Full/Light x86/x64, Yubico PIV 2.7.3 x86/x64, installer originali verificati; nessuna installazione automatica dei middleware. Anteprima tecnica 1.1.3: zoom PDF, accesso esplicito certificati protetti, hardening DLL e verifica storica AdES, importazione guidata middleware senza firma, pannelli avanzati espliciti, correzione cache Windows, ripristino guidato servizio Smart Card, nuova Home, firma guidata, verifica semplificata, PKCS#11 x86/x64, Windows CAPI/CNG, Trusted List UE, diagnostica e recupero registro. Driver proprietari non inclusi. Installer non firmato; hardware reale e qualifica eIDAS non attestati.'
+          gh release create $tag $source $exe 'dist/package-size-report.json' 'dist/UniversalPDFSign-1.1.4-Setup.exe.sha256' 'dist/UniversalPDFSign-1.1.4-Portable.zip' 'dist/UniversalPDFSign-1.1.4-Portable.zip.sha256' 'package/drivers/manifest.json' 'package/drivers/distribution.json' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Universal PDF Sign 1.1.4 - Windows x64' --notes 'Autore Vito Strano. Guida illustrata offline inclusa nel Setup e Portable, controlli di coerenza e integrità del pacchetto, protocollo di collaudo con dispositivi fisici. Distribuzione completa: OpenSC 0.27.1 Full/Light x86/x64, Yubico PIV 2.7.3 x86/x64, installer originali verificati; nessuna installazione automatica dei middleware. Anteprima tecnica 1.1.4: zoom PDF, accesso esplicito certificati protetti, hardening DLL e verifica storica AdES, importazione guidata middleware senza firma, pannelli avanzati espliciti, correzione cache Windows, ripristino guidato servizio Smart Card, nuova Home, firma guidata, verifica semplificata, PKCS#11 x86/x64, Windows CAPI/CNG, Trusted List UE, diagnostica e recupero registro. Driver proprietari non inclusi. Installer non firmato; hardware reale e qualifica eIDAS non attestati.'
           if ($LASTEXITCODE -ne 0) { throw 'Release non pubblicata' }
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,assets,isPrerelease
 

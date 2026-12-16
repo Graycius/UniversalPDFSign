@@ -128,3 +128,7 @@ Full middleware profile is the default, with six original MSI files. OpenSC offi
 
 ---
 
+
+## 1.1.4
+
+Manutenzione distributiva: la guida locale comprende tutte le immagini, i documenti e il protocollo hardware; la release precedente rimane immutabile. Il collaudo automatico del ramo 1.1.3 aggiornato (run 49786567728) è riuscito. La 1.1.4 richiede una nuova CI prima della pubblicazione. Non viene dichiarato eseguito alcun test con smart card fisiche, né una certificazione eIDAS o Authenticode. I dati di prova devono essere non riservati.

@@ -7,7 +7,7 @@ from urllib.parse import unquote,urlsplit
 def check_guide(root):
     root=root.resolve()
     docs=[root/'README.md',root/'AUTHORS.md',root/'docs/AUDIT.md',
-          root/'docs/CHANGELOG.md',root/'docs/archive/README.md']
+          root/'docs/CHANGELOG.md',root/'docs/COLLAUDO-HARDWARE.md',root/'docs/archive/README.md']
     count=0
     for doc in docs:
         text=doc.read_text(encoding='utf-8')
